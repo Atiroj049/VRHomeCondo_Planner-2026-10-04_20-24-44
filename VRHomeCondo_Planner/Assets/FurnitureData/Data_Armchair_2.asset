@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b997a95349b8cb44bd21fcf596dbc09, type: 3}
+  m_Name: Data_Armchair_2
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureData
+  furnitureId: ARM_002
+  furnitureName: "\u0E40\u0E01\u0E49\u0E32\u0E2D\u0E35\u0E49\u0E21\u0E35\u0E1E\u0E19\u0E31\u0E01\u0E1E\u0E34\u0E07"
+  category: "\u0E2B\u0E49\u0E2D\u0E07\u0E19\u0E31\u0E48\u0E07\u0E40\u0E25\u0E48\u0E19"
+  dimensions: {x: 0.6, y: 0.9, z: 0.6}
+  price: 1800
+  prefab: {fileID: 6183063769231205928, guid: cfd2ab5df8b1a564f961e7b17c4a86de, type: 3}
+  thumbnail: {fileID: 0}

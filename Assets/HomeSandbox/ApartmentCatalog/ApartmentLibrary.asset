@@ -1,0 +1,351 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a3e91f5882055048a4bf4a75f444af9, type: 3}
+  m_Name: ApartmentLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::HomeSandbox.ApartmentLibrary
+  Entries:
+  - Key: 4fd059785718649499a344b0c22ecd22
+    Name: BR Cabinet 01
+    Category: Bathroom
+    Prefab: {fileID: 8561697600038017545, guid: 1d0d098021bfac944aee12960ce04730, type: 3}
+    HasPrice: 1
+    PriceTHB: 4900
+  - Key: a21b031050e1345409177a5cf15ec3b4
+    Name: BR Vanity 01
+    Category: Bathroom
+    Prefab: {fileID: 2676688112600501476, guid: 0ad4d088d3be9c74e87dd3511b28f2fe, type: 3}
+    HasPrice: 1
+    PriceTHB: 8900
+  - Key: cb533d6f7329a744fb5c0396de1b8b4b
+    Name: BathTub Base 01
+    Category: Bathroom
+    Prefab: {fileID: 6252311274608688612, guid: 3bb8dc9a93124e9428a260db7dd90904, type: 3}
+    HasPrice: 1
+    PriceTHB: 24900
+  - Key: 811e6e74b6e3af9468ee8cf92013ce83
+    Name: Hamper 01
+    Category: Bathroom
+    Prefab: {fileID: 2830329699127179121, guid: 67ca9d1b30896444282cbdfb2de744ef, type: 3}
+    HasPrice: 1
+    PriceTHB: 890
+  - Key: 75f68a1f4dd36214383ec174a8d8bf67
+    Name: Shower Base 01
+    Category: Bathroom
+    Prefab: {fileID: 3671803794881355441, guid: bc610978cfe0c7442879018f839ac7cf, type: 3}
+    HasPrice: 1
+    PriceTHB: 12900
+  - Key: 10d4ee2e07ed6c043bcfb109fd37b49a
+    Name: Toilet Apt 01
+    Category: Bathroom
+    Prefab: {fileID: 5716141492870156392, guid: 2776d8ed27c914b47900a5cb07189a15, type: 3}
+    HasPrice: 1
+    PriceTHB: 6900
+  - Key: bd82980ec0e466d48a84803eba02265f
+    Name: Bed Apt 01 01
+    Category: Bedroom
+    Prefab: {fileID: 2992726271342842030, guid: 42c4cc118d1881449b4ecf6a743c6702, type: 3}
+    HasPrice: 1
+    PriceTHB: 15900
+  - Key: 8af73887c9cd7fa47a2f642969b20378
+    Name: Bed Apt 01 02
+    Category: Bedroom
+    Prefab: {fileID: 2624923563067951992, guid: de2618ed74720284395aa4ec7283d9cf, type: 3}
+    HasPrice: 1
+    PriceTHB: 16900
+  - Key: 79723f7a04c42fa4cb0fefb4f7686381
+    Name: Bed Apt 02 01
+    Category: Bedroom
+    Prefab: {fileID: 9045440434189381631, guid: 40ae8c40b25e8444bafb256ce5efd718, type: 3}
+    HasPrice: 1
+    PriceTHB: 18900
+  - Key: 3f38091ec14910c4c8b8af3bab31b1bf
+    Name: Dresser Apt 01
+    Category: Bedroom
+    Prefab: {fileID: 6453411715529462518, guid: 9cd1d99b623197c4d9ae79e691f7b645, type: 3}
+    HasPrice: 1
+    PriceTHB: 7900
+  - Key: 7769b6e68c1a90a458fec4955db6b2fd
+    Name: Dresser Closet 01
+    Category: Bedroom
+    Prefab: {fileID: 1505340261712165264, guid: 1713ceaa19f313c42abdcf4a51c2fc50, type: 3}
+    HasPrice: 1
+    PriceTHB: 12900
+  - Key: c15f037642a1e1b439d19869e86e1ddf
+    Name: Table End 01
+    Category: Bedroom
+    Prefab: {fileID: 1144282512659244969, guid: 23921faf29c21e74a94a24f18b7f1b08, type: 3}
+    HasPrice: 1
+    PriceTHB: 1900
+  - Key: 28f3f85a3fb032b4cbee99b8dd59df44
+    Name: Table End 02
+    Category: Bedroom
+    Prefab: {fileID: 4679770908176383160, guid: d85e2a5e7ef5b9445b5306a2909cff12, type: 3}
+    HasPrice: 1
+    PriceTHB: 2490
+  - Key: 9e4d4910b774d1f48810a4fa933835c5
+    Name: Cabinet Base Corner 01
+    Category: Kitchen
+    Prefab: {fileID: 8237810948188364771, guid: 17e6b1415b587fb4cbd8d12586dbe3d8, type: 3}
+    HasPrice: 1
+    PriceTHB: 6500
+  - Key: 226aa234041d2be48881aab9632ea78e
+    Name: Cabinet Base DD 01
+    Category: Kitchen
+    Prefab: {fileID: 4341605144515573454, guid: 890408a71e9083a4281fd1c2620314ec, type: 3}
+    HasPrice: 1
+    PriceTHB: 5900
+  - Key: d9d9f374cc51a6b4fb75751346d70b83
+    Name: Cabinet Base SD 01
+    Category: Kitchen
+    Prefab: {fileID: 4028943560614254515, guid: 995a93f2198defc42a89a6cfd681ce96, type: 3}
+    HasPrice: 1
+    PriceTHB: 3500
+  - Key: 1a83256f7767c2c46a1371969648490c
+    Name: Cabinet Base Sink 01
+    Category: Kitchen
+    Prefab: {fileID: 8093559554880574216, guid: 6e460d7175b67ae408f73e4241703d44, type: 3}
+    HasPrice: 1
+    PriceTHB: 7900
+  - Key: 798cab9a237d184479fa2e6d3e55fb57
+    Name: Cabinet Shelf 01
+    Category: Kitchen
+    Prefab: {fileID: 8158962823567285644, guid: efcfeede73df9ec4ab579f8d99911abc, type: 3}
+    HasPrice: 1
+    PriceTHB: 2500
+  - Key: 48e9669af95ae5746aa4ad24d893f391
+    Name: Cabinet Tall DD 01
+    Category: Kitchen
+    Prefab: {fileID: 9014364767541866555, guid: d4064ae7a48ba344bbc920f16ba71448, type: 3}
+    HasPrice: 1
+    PriceTHB: 12900
+  - Key: f072b6d5974d6a14da67d1db1cd20b92
+    Name: Cabinet Wall Corner 01
+    Category: Kitchen
+    Prefab: {fileID: 8149912730132863718, guid: 1efcd64f210ec9c4e94afa741e47620e, type: 3}
+    HasPrice: 1
+    PriceTHB: 3900
+  - Key: d2d91ff190ebafa41b8fa852ad4c0f8c
+    Name: Cabinet Wall DD 01
+    Category: Kitchen
+    Prefab: {fileID: 3423104847711043242, guid: 70577c55b45b73e4fad02c0a0b6f21f1, type: 3}
+    HasPrice: 1
+    PriceTHB: 4500
+  - Key: af872b04269986143906a126ca9ff444
+    Name: Cabinet Wall DD 02
+    Category: Kitchen
+    Prefab: {fileID: 9059558931238598119, guid: 2202751c78f8cb44fb7393504f5cffdf, type: 3}
+    HasPrice: 1
+    PriceTHB: 4900
+  - Key: 4c6a5e5423a8c2a41ac136b50710c436
+    Name: Cabinet Wall DD 03
+    Category: Kitchen
+    Prefab: {fileID: 215900032357078463, guid: 10f7be3716a3a6d41a45c51e21dd4ab5, type: 3}
+    HasPrice: 1
+    PriceTHB: 5500
+  - Key: 36510e737e626954986f2c5112be9091
+    Name: Cabinet Wall SD 01
+    Category: Kitchen
+    Prefab: {fileID: 4869504829700492921, guid: 29fb2c1a8a2e6e043b6b4119cee67fe1, type: 3}
+    HasPrice: 1
+    PriceTHB: 2900
+  - Key: b9f258a086096d24aa7861fa20deed65
+    Name: Fridge 01
+    Category: Kitchen
+    Prefab: {fileID: 7192580413737294459, guid: e35340a2ab80067458908e6d4a552a65, type: 3}
+    HasPrice: 1
+    PriceTHB: 15900
+  - Key: add8565ea42029f4abfaa37c7dbe2abf
+    Name: Range Hood
+    Category: Kitchen
+    Prefab: {fileID: 8574521649538056571, guid: cc5f9616c4794e0478326333ba103a04, type: 3}
+    HasPrice: 1
+    PriceTHB: 5900
+  - Key: 452921da7fe17904da8c1d34c235dee4
+    Name: Stove 01
+    Category: Kitchen
+    Prefab: {fileID: 1236604224415707552, guid: b408bee1519f4594d8ef1f56c4a541f2, type: 3}
+    HasPrice: 1
+    PriceTHB: 12900
+  - Key: 544e2a3365ece1e428837232ca8b768d
+    Name: Bench Apt 01
+    Category: Living Room
+    Prefab: {fileID: 4456649652773571411, guid: e0812881505c86841b8926c1390ceb21, type: 3}
+    HasPrice: 1
+    PriceTHB: 3900
+  - Key: 29eb9cdec523f4944b46fcfae81dc9c8
+    Name: Chair Apt 01
+    Category: Living Room
+    Prefab: {fileID: 7807231188326751589, guid: ec19d0f9792e80c44ae48fa3b5889f3e, type: 3}
+    HasPrice: 1
+    PriceTHB: 1900
+  - Key: 658e64758890bc24ba679c51e2cd2ab3
+    Name: Shelf Apt 01
+    Category: Living Room
+    Prefab: {fileID: 865587360688446481, guid: b3e78b747de9ad141a76ad8744a1bf8a, type: 3}
+    HasPrice: 1
+    PriceTHB: 4900
+  - Key: d46fa1eeedbcb0e41b8c735b2594b434
+    Name: Sofa Apt 01
+    Category: Living Room
+    Prefab: {fileID: 709047507428310842, guid: 208110537cf3d0b4096b5a913f283854, type: 3}
+    HasPrice: 1
+    PriceTHB: 18900
+  - Key: 266d5a1d00e2ac2479b93bdd1914ad78
+    Name: Sofa Apt 02
+    Category: Living Room
+    Prefab: {fileID: 7142708128875411115, guid: 7e4b71175212a7d439a932cdc9717885, type: 3}
+    HasPrice: 1
+    PriceTHB: 24900
+  - Key: 8c62e0f64b2956748ab5f5ece60bc90c
+    Name: Table Coffee 01
+    Category: Living Room
+    Prefab: {fileID: 836134826982233092, guid: 6c1125a2c1f7f15459766faff361d6ef, type: 3}
+    HasPrice: 1
+    PriceTHB: 2900
+  - Key: 85e9540880fc7824c8aff31eb2cc6498
+    Name: Table Computer 01
+    Category: Living Room
+    Prefab: {fileID: 2017343512608640829, guid: 01659674e0dd2b34e8fb494e25309bd0, type: 3}
+    HasPrice: 1
+    PriceTHB: 4900
+  - Key: 7699f5af06713974ba61777a8a830f6e
+    Name: Table Computer 01 Setup
+    Category: Living Room
+    Prefab: {fileID: 6355609301752271665, guid: eabece9c828e54845b551f53b7926c55, type: 3}
+    HasPrice: 1
+    PriceTHB: 29900
+  - Key: 88eb65b4dea685a4cad7ad664104b001
+    Name: Table Dining Apt 01
+    Category: Living Room
+    Prefab: {fileID: 5419643891131079848, guid: 1c7e9d80b99900248a62eef1ecc4724a, type: 3}
+    HasPrice: 1
+    PriceTHB: 5900
+  - Key: 8949b4a88fb989e4483115e02dfafc96
+    Name: Table Dining Apt 01 Setup Variant
+    Category: Living Room
+    Prefab: {fileID: 8702482101931111709, guid: 962d1109d8c2d4046b6ee270e2e253e4, type: 3}
+    HasPrice: 1
+    PriceTHB: 14900
+  - Key: 54a1d2aa299948d4386f320102e514a9
+    Name: Table Media 01
+    Category: Living Room
+    Prefab: {fileID: 1631080199626194879, guid: 21003d7db79ef0549a8a075ad991d912, type: 3}
+    HasPrice: 1
+    PriceTHB: 6900
+  - Key: 355f0f3f8c2463f4d8bed401784f063f
+    Name: Table Side Apt 01
+    Category: Living Room
+    Prefab: {fileID: 3250595267838422258, guid: eece9908cc0c1ff47936b241163155df, type: 3}
+    HasPrice: 1
+    PriceTHB: 1900
+  - Key: 3f867dd7956e96f4a90edce652fc7512
+    Name: WallShelf Apt 01
+    Category: Living Room
+    Prefab: {fileID: 3950819791241986101, guid: 14af444f20b470d4abf87b437ca95919, type: 3}
+    HasPrice: 1
+    PriceTHB: 990
+  - Key: 372a0d77e8005d947bd72f3cf2cbde53
+    Name: WallShelf Apt 02
+    Category: Living Room
+    Prefab: {fileID: 1842392178833955204, guid: 63e6943c21382c245a01d625452746cb, type: 3}
+    HasPrice: 1
+    PriceTHB: 1490
+  - Key: 843e4058e4b291d44bc18a16bdfae4a2
+    Name: Bench Apt 02
+    Category: Misc
+    Prefab: {fileID: 4977439602651876362, guid: c404255eded7d6d4cacfd14bbe8d7dee, type: 3}
+    HasPrice: 1
+    PriceTHB: 4900
+  - Key: 71546b2097e63004893a3528d003a956
+    Name: BarCabinet Apt 01
+    Category: Wine Cabinet
+    Prefab: {fileID: 8245423277489617183, guid: 49975a3a5bd8e234fb651638c037811c, type: 3}
+    HasPrice: 1
+    PriceTHB: 12900
+  - Key: 16309159579d34a4c92f5e68f4824d8b
+    Name: BarCabinet Apt 01 Filled Variant
+    Category: Wine Cabinet
+    Prefab: {fileID: 4227475754059363200, guid: bdc1da94afebcfd40b1dfbda2ad6d1cc, type: 3}
+    HasPrice: 1
+    PriceTHB: 15900
+  - Key: 86ae21e881865b04f8548c4edade5fd2
+    Name: BarCabinet Apt 02
+    Category: Wine Cabinet
+    Prefab: {fileID: 6316000253012338297, guid: df299ef4e53c5834f94f3c51fb8283a7, type: 3}
+    HasPrice: 1
+    PriceTHB: 18900
+  - Key: 929be27b7388507448e23941feba1828
+    Name: BarCabinet Apt 02 Base
+    Category: Wine Cabinet
+    Prefab: {fileID: 1666112146749906177, guid: 94e41c3baf03d8643b72d6388df0ee06, type: 3}
+    HasPrice: 1
+    PriceTHB: 5900
+  - Key: 8915be8858dae144eb1415e1fada3eda
+    Name: BarCabinet Apt 02 Center
+    Category: Wine Cabinet
+    Prefab: {fileID: 2820441596880674946, guid: ae8afe48ed9a5c742aa4b49064654b3e, type: 3}
+    HasPrice: 1
+    PriceTHB: 4900
+  - Key: 4c9bf42b955bc1a4b83f6740aea218cb
+    Name: BarCabinet Apt 02 CenterBase
+    Category: Wine Cabinet
+    Prefab: {fileID: 1230595141655405972, guid: 736e8e172a5d582418ec4126436e28d8, type: 3}
+    HasPrice: 1
+    PriceTHB: 6900
+  - Key: f0f8347ddc1d5ed4bb8d2379f9008300
+    Name: BarCabinet Apt 02 CenterTower
+    Category: Wine Cabinet
+    Prefab: {fileID: 4449732050015194277, guid: 10303e1448884184eb2846516bbbd4d7, type: 3}
+    HasPrice: 1
+    PriceTHB: 9900
+  - Key: d17c15e72c29a9f49879ff3b971bd44c
+    Name: BarCabinet Apt 02 Filled
+    Category: Wine Cabinet
+    Prefab: {fileID: 8352165078738254080, guid: 5168441285d2e1241b4c7f7c0f379e13, type: 3}
+    HasPrice: 1
+    PriceTHB: 22900
+  - Key: 6b094143198273d43b21bd5b1dd0b3c3
+    Name: BarCabinet Apt 02 Side
+    Category: Wine Cabinet
+    Prefab: {fileID: 683358032727802383, guid: 3fe37a92d41d7dc4ba22232868500f3e, type: 3}
+    HasPrice: 1
+    PriceTHB: 3900
+  - Key: 50f7395fbbcbfff47b55a68bd9ca5773
+    Name: BarCabinet Apt 02 Tower
+    Category: Wine Cabinet
+    Prefab: {fileID: 2633897873133233947, guid: 849a80dced1a9394798b4617eea68ca7, type: 3}
+    HasPrice: 1
+    PriceTHB: 7900
+  - Key: f193bec3a0b87ca45a9dc2e7af25e968
+    Name: BarCabinet Apt 03
+    Category: Wine Cabinet
+    Prefab: {fileID: 4752616569053763541, guid: bd2b447fbe4b3e34d8f3ddf0197b90d5, type: 3}
+    HasPrice: 1
+    PriceTHB: 14900
+  - Key: 3d51d280e33c5fe4c97ae593c2292997
+    Name: BarCabinet Apt 03 Filled
+    Category: Wine Cabinet
+    Prefab: {fileID: 1067336439153480488, guid: eb3d7f6d47f5424469176f7c34f500ec, type: 3}
+    HasPrice: 1
+    PriceTHB: 17900
+  - Key: aa765da573f752d409b64961b914353f
+    Name: BarCabinet Apt 04
+    Category: Wine Cabinet
+    Prefab: {fileID: 8239223154318737102, guid: 95e0c074302335b45851bd4e7b015119, type: 3}
+    HasPrice: 1
+    PriceTHB: 16900
+  - Key: 2e2398df6726e164fb29cbffecf878a0
+    Name: BarCabinet Apt 04 Filled
+    Category: Wine Cabinet
+    Prefab: {fileID: 8158781214256493369, guid: b1afba97b9adedc49a08697884dd4e52, type: 3}
+    HasPrice: 1
+    PriceTHB: 19900

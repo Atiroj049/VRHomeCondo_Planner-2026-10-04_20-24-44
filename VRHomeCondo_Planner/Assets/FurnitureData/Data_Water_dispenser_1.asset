@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b997a95349b8cb44bd21fcf596dbc09, type: 3}
+  m_Name: Data_Water_dispenser_1
+  m_EditorClassIdentifier: Assembly-CSharp::FurnitureData
+  furnitureId: WDP_001
+  furnitureName: "\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E01\u0E14\u0E19\u0E49\u0E33\u0E14\u0E37\u0E48\u0E21"
+  category: "\u0E2B\u0E49\u0E2D\u0E07\u0E04\u0E23\u0E31\u0E27"
+  dimensions: {x: 0.4, y: 1.1, z: 0.4}
+  price: 3500
+  prefab: {fileID: 2654607582164389021, guid: f69cbfa7a25b95446a5db6d34f9ec429, type: 3}
+  thumbnail: {fileID: 0}
