@@ -1,0 +1,11 @@
+# Window import correction — 2026-09-26
+
+The importer represented every detected object as a full-height wall rectangle. Thin window strokes were rejected, leaving openings with no window geometry; the UI incorrectly encouraged treating all gaps as doorways.
+
+Plans now carry an optional windows list. Detection proposes wide exterior gaps with multiple long parallel strokes, displayed in cyan. This is a conservative suggestion, not semantic door/window recognition. Narrow gaps and interior openings remain unclassified. The Hampton fixture proposes the bedroom's upper window and the upper balcony boundary; the latter may be a railing and requires user review. Right-click cyan in edit mode removes a suggestion; two clicks in an empty opening add a horizontal/vertical window. Re-running Detect resets manual changes.
+
+Generated windows contain a sill wall, lintel, frame, mullion and transparent glass, with obstacle colliders. Default sill/top heights are 0.9/2.5 m, not dimensions inferred from the image. Spawn clearance includes windows. Windows participate in the geometry key and persisted JSON. Older plans without windows still load unchanged; re-detect and generate explicitly to update them. User save files were not overwritten by this change.
+
+Validation: all HomeSandbox runtime C# sources compiled successfully against installed Unity 6000.3.18f1 assemblies using Unity's bundled C# compiler. A standalone harness called the production window-suggestion method using the saved Hampton wall rectangles and bilinear samples of the user's original JPEG. It returned two upper suggestions including the bedroom window, left the lower entrance unfilled, returned no suggestions for blank pixels, and passed axis-transposed/vertical-window coverage. This is not an Editor Play Mode test. Live UI, glass rendering, collisions and Quest behavior remain to be checked in Unity (MCP unavailable in this session).
+
+Manual check: stop/start Play, open import, click Detect, check cyan upper bedroom window. Toggle EDIT WINDOWS, remove/add a suggestion, cancel a pending point, Generate, enter the imported map, check framed glass and blocked passage at the window while doors remain traversable. Save/reload, confirm the windows persist. Existing imported furniture blocks replacement as before.

@@ -1,0 +1,11 @@
+# Placed assets and costs
+
+Update: all 56 current Apartment Kit entries now have explicit positive sample THB prices, listed in ApartmentSamplePrices.csv and serialized in ApartmentLibrary.asset. Model cards and the placed-assets table read the same entry price. These are invented planning/demo amounts, not supplier quotations; setup/filled variants are priced per complete prefab. Existing and loaded objects resolve their current price by asset key, so they do not require re-placement. Unknown-price handling remains for future unpriced entries. Catalog identity checks preserved every key and prefab reference; runtime compilation passed after the update. Live Editor placement/table rendering was not tested in this session.
+
+MENU defaults to PLACED ASSETS / COSTS. Rows group the active room's placed furniture by stable asset key or basic furniture ID and display name, quantity, unit THB and line total. The list scrolls. ADD BASIC FURNITURE retains the original spawn buttons and shows sample catalog prices.
+
+New held items are excluded until placed; an existing item being moved remains included. Rows are rebuilt from the active room, so placement, cancellation, deletion, loading and map switching are reflected when the menu is rendered. Unknown prices are shown as Not priced and excluded from the explicitly labelled known-price subtotal. Zero is a valid configured price. Totals use 64-bit integers.
+
+ApartmentLibrary entries now expose HasPrice and PriceTHB in the Inspector. Existing assets default to unpriced; no prices were invented. Rebuild Apartment Catalog preserves configured prices by GUID. Basic catalog prices remain illustrative, not quotations. RoomSandbox.Total follows the same placed-item and price rules.
+
+Validation: runtime sources compiled against the installed Unity assemblies with ENABLE_INPUT_SYSTEM. Static checks covered grouping keys, quantity multiplication, unknown prices, exclusion of new held objects and per-map data ownership. No live Editor UI validation was available. Manual check: place two of one basic asset and one unpriced Apartment Kit asset; expect two rows, quantity 2 with twice the unit price, and one unpriced item with a partial subtotal. Cancel a new item, move an existing item, delete, load and switch maps; verify corresponding row changes.
