@@ -21,8 +21,10 @@ namespace HomeSandbox
         Vector3 originalPosition;
         Quaternion originalRotation;
         bool isNew;
-        readonly Collider[] overlaps = new Collider[128];
+        static readonly Vector3[] contactAxes={Vector3.right,Vector3.forward};
         public const int Limit = 100;
+        // Apartment Kit models use a larger scale than the room's metre-based geometry.
+        public const float ApartmentModelScale = 2f / 3f;
         public bool IsPlaced(FurnitureItem item) => item && !(isNew && Held==item);
         public bool TryGetPrice(FurnitureItem item,out int price)
         {
@@ -39,6 +41,15 @@ namespace HomeSandbox
             var entry=Library?Library.Find(key):null;
             if(entry==null || !entry.Prefab) throw new System.ArgumentException("Missing catalog asset: "+key);
             var go=Instantiate(entry.Prefab,position,rotation,FurnitureRoot);
+            // Keep the placement root at unit scale; geometry and its collision box agree.
+            foreach(Transform model in go.transform)
+            {
+                model.localPosition*=ApartmentModelScale;
+                model.localScale*=ApartmentModelScale;
+            }
+            var box=go.GetComponent<BoxCollider>();
+            box.center*=ApartmentModelScale;
+            box.size*=ApartmentModelScale;
             var item=go.GetComponent<FurnitureItem>(); Items.Add(item); return item;
         }
         public void BeginAsset(string key)
@@ -47,7 +58,12 @@ namespace HomeSandbox
             Held=AddAsset(key,Vector3.zero,Quaternion.identity); HoldHeight=0; isNew=true;
             Message("Position "+ItemName(Held)+" / Q,E or right stick up,down: height");
         }
-        public void Lift(float amount) { if(Held) { HoldHeight=Mathf.Clamp(HoldHeight+amount,0,2.5f); var p=Held.transform.position; p.y=HoldHeight; Held.transform.position=p; } }
+        public void Lift(float amount)
+        {
+            if(!Held) return;
+            var p=Held.transform.position;p.y=Mathf.Clamp(HoldHeight+amount,0,2.5f);
+            MoveHeld(p);HoldHeight=Held.transform.position.y;
+        }
         public void Message(string text) { Status=text; Refresh(); }
         public void Refresh()
         {
@@ -77,19 +93,75 @@ namespace HomeSandbox
             if(!Held) return;
             point.y=HoldHeight;
             if(Snap) { point.x=Mathf.Round(point.x*4)/4; point.z=Mathf.Round(point.z*4)/4; }
-            Held.transform.position=point;
+            MoveHeld(point);
+            if(Snap && IsValid(Held)) SnapToContact();
         }
-        public void Rotate(float degrees) { if(Held) Held.transform.Rotate(0,degrees,0,Space.World); }
+        void MoveHeld(Vector3 target)
+        {
+            var start=Held.transform.position;
+            bool validStart=IsValid(Held);
+            if(!validStart && isNew)
+            {
+                // A new preview may start in occupied space. Accept its first clear floor target.
+                Held.transform.position=target;
+                if(!IsValid(Held)) Held.transform.position=start;
+                return;
+            }
+            var delta=target-start;
+            float length=delta.magnitude;
+            if(length<.00001f) return;
+            float travel=SandboxCollision.BoxTravel(Held.GetComponent<BoxCollider>(),delta);
+            Held.transform.position=start+delta/length*travel;
+            if(!IsValid(Held)) Held.transform.position=start;
+            if(travel<length)
+            {
+                // Preserve tangential motion when a drag reaches a wall or another piece.
+                SlideHeld(new Vector3(target.x-Held.transform.position.x,0,0));
+                SlideHeld(new Vector3(0,0,target.z-Held.transform.position.z));
+                SlideHeld(new Vector3(0,target.y-Held.transform.position.y,0));
+            }
+        }
+        void SlideHeld(Vector3 delta)
+        {
+            float length=delta.magnitude;if(length<.00001f)return;
+            var before=Held.transform.position;
+            float travel=SandboxCollision.BoxTravel(Held.GetComponent<BoxCollider>(),delta);
+            Held.transform.position+=delta/length*travel;
+            if(!IsValid(Held))Held.transform.position=before;
+        }
+        void SnapToContact()
+        {
+            // Nearby surfaces override the 25 cm grid so cabinets can meet wall/furniture faces.
+            var box=Held.GetComponent<BoxCollider>();
+            foreach(var axis in contactAxes)
+            {
+                float positive=SandboxCollision.BoxTravel(box,axis*.12f);
+                float negative=SandboxCollision.BoxTravel(box,-axis*.12f);
+                float distance=Mathf.Min(positive,negative);
+                if(distance>=.1199f || distance<.0001f) continue;
+                var before=Held.transform.position;
+                Held.transform.position+=axis*(positive<=negative?distance:-distance);
+                if(!IsValid(Held)) Held.transform.position=before;
+            }
+        }
+        public void Rotate(float degrees)
+        {
+            if(!Held) return;
+            var before=Held.transform.rotation;
+            int steps=Mathf.Max(1,Mathf.CeilToInt(Mathf.Abs(degrees)));
+            for(int i=1;i<=steps;i++)
+            {
+                Held.transform.rotation=Quaternion.AngleAxis(degrees*i/steps,Vector3.up)*before;
+                if(!IsValid(Held)) { Held.transform.rotation=before;Message("Rotation blocked by wall or furniture");return; }
+            }
+        }
         public bool IsValid(FurnitureItem item)
         {
             Physics.SyncTransforms();
             var box=item.GetComponent<BoxCollider>(); var bounds=box.bounds;
             if(bounds.min.y<-.02f || bounds.max.y>3) return false;
-            if(bounds.min.x< -HalfSize.x+.05f || bounds.max.x>HalfSize.x-.05f || bounds.min.z< -HalfSize.y+.05f || bounds.max.z>HalfSize.y-.05f) return false;
-            int count=Physics.OverlapBoxNonAlloc(box.transform.TransformPoint(box.center),box.size*.49f,overlaps,item.transform.rotation,~0,QueryTriggerInteraction.Ignore);
-            if(count==overlaps.Length) return false;
-            for(int i=0;i<count;i++) if(overlaps[i]!=box && (overlaps[i].GetComponent<FurnitureItem>() || overlaps[i].GetComponent<RoomObstacle>())) return false;
-            return true;
+            if(bounds.min.x< -HalfSize.x+SandboxCollision.Skin || bounds.max.x>HalfSize.x-SandboxCollision.Skin || bounds.min.z< -HalfSize.y+SandboxCollision.Skin || bounds.max.z>HalfSize.y-SandboxCollision.Skin) return false;
+            return SandboxCollision.BoxClear(box);
         }
         public void Place()
         {

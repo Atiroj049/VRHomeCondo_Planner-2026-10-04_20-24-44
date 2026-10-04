@@ -48,9 +48,28 @@ namespace HomeSandbox
                 Part(root,"Cabinet",new Vector3(0,size.y/2,0),size,wood);
                 for(int p=0;p<2;p++) Part(root,"Door",new Vector3((p==0?-.25f:.25f)*size.x,size.y/2,-size.z/2-.006f),new Vector3(size.x*.48f,size.y*.94f,.015f),fabric);
             }
-            var collider = root.AddComponent<BoxCollider>(); collider.center = Vector3.up*size.y/2; collider.size = size;
+            var collider = root.AddComponent<BoxCollider>(); collider.center=Vector3.up*size.y/2;collider.size=size;
             var item = root.AddComponent<FurnitureItem>(); item.Id = id;
             return root;
+        }
+
+        public static void FitCollisionToModel(GameObject root)
+        {
+            // Include protruding doors/arms in the placement footprint so visible geometry stays clear.
+            var bounds=new Bounds();bool first=true;
+            foreach(var mesh in root.GetComponentsInChildren<MeshFilter>())
+            {
+                var b=mesh.sharedMesh.bounds;
+                var matrix=root.transform.worldToLocalMatrix*mesh.transform.localToWorldMatrix;
+                for(int corner=0;corner<8;corner++)
+                {
+                    var point=matrix.MultiplyPoint3x4(b.center+Vector3.Scale(b.extents,
+                        new Vector3((corner&1)==0?-1:1,(corner&2)==0?-1:1,(corner&4)==0?-1:1)));
+                    if(first){bounds=new Bounds(point,Vector3.zero);first=false;}else bounds.Encapsulate(point);
+                }
+            }
+            var collider=root.GetComponent<BoxCollider>();
+            if(!first && collider){collider.center=bounds.center;collider.size=bounds.size;}
         }
 
         static void Legs(GameObject root,float x,float z,float h,Material mat)

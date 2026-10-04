@@ -1,0 +1,9 @@
+# VR panel cleanup and imported furniture scale
+
+2026-10-02. The desktop MENU/ASSETS toolbar and bottom keyboard help were rendered by the shared world-space GUI even with every modal panel closed. They reappeared on the full canvas and followed the panel's placement on state changes. SandboxInput and AssetMenu now omit those desktop-only controls in VR. VRDesktopSurface deactivates its entire presentation when no panel is open and ignores pointer input immediately after closing. Desktop controls remain available on PC.
+
+Apartment Kit wrapper bounds measured 3.33–3.73 m along the longest bed axis and 1.45 m chair height. RoomSandbox.AddAsset applies a uniform 2/3 adjustment to the cloned model, its floor-centering offset, and its root collision box. The placement root remains unit scale, preserving existing collision calculations. Vendor assets and saved positions/identities are unchanged; assets reconstructed from saved layouts receive the same adjustment. This is a consistent visual scale adjustment, not a manufacturer dimension calibration.
+
+Validation in Unity Play Mode with VR preview enabled: Assets and room menu opened/closed three times; closed presentation inactive and pointer rejected. All 56 catalog entries spawned with adjusted collision boxes and unit placement roots. A bed measured 2.22 × 0.98 × 1.11 m, renderer bounds matched the collider, and its bottom remained on the floor. Placement on an empty floor and pick/rotate/cancel passed. Temporary test furniture removed and original map selection restored. Compilation and diff whitespace checks passed.
+
+Physical headset validation remains pending. This test run reported MetaXRFeature ErrorFormFactorUnavailable from xrGetSystem; the UI tests used editor VR preview rather than claiming an active headset session.

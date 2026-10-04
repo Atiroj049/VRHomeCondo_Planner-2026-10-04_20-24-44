@@ -28,17 +28,20 @@ namespace HomeSandbox
         }
         static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
         public void Save()
+        { TrySave(); }
+        public bool TrySave()
         {
             var room=GetComponent<RoomSandbox>();
-            if(room.Held) { room.Message("Place or cancel the current piece before saving"); return; }
+            if(room.Held) { room.Message("Place or cancel the current piece before saving"); return false; }
             try
             {
                 var data=new Layout(); foreach(var item in room.Items) data.items.Add(new Entry{id=item.Id,assetKey=item.AssetKey,position=item.transform.position,yaw=item.transform.eulerAngles.y});
                 string temp=SavePath+".tmp"; File.WriteAllText(temp,JsonUtility.ToJson(data,true));
                 if(File.Exists(SavePath)) File.Copy(SavePath,SavePath+".bak",true);
                 File.Copy(temp,SavePath,true); File.Delete(temp); room.Message("Layout saved on this device");
+                return true;
             }
-            catch(Exception e) { Debug.LogWarning("Save failed: "+e.Message); room.Message("Could not save layout; previous backup retained"); }
+            catch(Exception e) { Debug.LogWarning("Save failed: "+e.Message); room.Message("Could not save layout; previous backup retained"); return false; }
         }
         public void Load()
         {

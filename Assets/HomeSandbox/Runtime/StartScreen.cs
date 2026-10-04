@@ -1,4 +1,6 @@
 using UnityEngine;
+using Screen = HomeSandbox.DesktopScreen;
+using GUI = HomeSandbox.DesktopGUI;
 using UnityEngine.XR;
 namespace HomeSandbox
 {
@@ -15,7 +17,15 @@ namespace HomeSandbox
         Quaternion returnRotation;
         bool entered;
         GUIStyle title, subtitle, body, button;
-        void Start() { if(Maps!=null && Maps.Length>0) SelectMap(0); Show(); GetComponent<FloorPlanImport>()?.Restore(); }
+        void Start()
+        {
+            if(Maps!=null && Maps.Length>0)
+            {
+                foreach(Transform child in Welcome.transform) child.gameObject.SetActive(false);
+                SelectMap(0);
+            }
+            Show(); GetComponent<FloorPlanImport>()?.Restore();
+        }
         public void SelectMap(int index)
         {
             if(!IsOpen || Maps==null || index<0 || index>=Maps.Length) return;
@@ -34,25 +44,28 @@ namespace HomeSandbox
         {
             if(Player.Room.AssetMenu) Player.Room.AssetMenu.Close();
             Player.Room.Cancel();
-            if(!IsOpen) { returnPosition=Player.transform.position; returnRotation=Player.transform.rotation; }
+            if(!IsOpen)
+            {
+                returnPosition=Player.View.transform.position; returnPosition.y=Player.transform.position.y;
+                returnRotation=Quaternion.Euler(0,Player.View.transform.eulerAngles.y,0);
+            }
             if(Maps!=null && Maps.Length>0 && !IsOpen)
             { var map=Maps[SelectedMap]; map.ReturnPosition=returnPosition; map.ReturnRotation=returnRotation; map.Visited=entered; }
             IsOpen=true; Interior.SetActive(false); Welcome.SetActive(true);
-            Player.transform.SetPositionAndRotation(new Vector3(0,0,-8),Quaternion.identity);
-            if(!XRSettings.isDeviceActive) Player.ResetDesktopView();
+            Player.SetViewPose(new Vector3(0,0,-8),Quaternion.identity);
         }
         public void Enter()
         {
             Interior.SetActive(true); Welcome.SetActive(false); IsOpen=false;
             Vector3 spawn=Maps!=null && Maps.Length>0?Maps[SelectedMap].Spawn:new Vector3(0,0,-4);
             if(entered && Maps!=null && Maps.Length>0 && Maps[SelectedMap].WalkBoundary!=null && !PlanWalkBoundary.Contains(Maps[SelectedMap].WalkBoundary,new Vector2(returnPosition.x,returnPosition.z),.3f)) entered=false;
-            Player.transform.SetPositionAndRotation(entered?returnPosition:spawn,entered?returnRotation:Quaternion.identity);
-            if(!XRSettings.isDeviceActive) Player.ResetDesktopView();
+            Player.SetViewPose(entered?returnPosition:spawn,entered?returnRotation:Quaternion.identity);
             entered=true;
         }
         void OnGUI()
         {
-            if(!IsOpen || XRSettings.isDeviceActive) return;
+            using var screen=DesktopGUI.Begin(this);
+            if(!IsOpen) return;
             var import=GetComponent<FloorPlanImport>(); if(import && import.IsOpen) return;
             if(title==null)
             {

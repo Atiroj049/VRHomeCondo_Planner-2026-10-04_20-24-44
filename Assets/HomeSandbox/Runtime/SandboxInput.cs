@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Screen = HomeSandbox.DesktopScreen;
+using GUI = HomeSandbox.DesktopGUI;
 using UnityEngine.XR;
 using CommonUsages = UnityEngine.XR.CommonUsages;
 #if ENABLE_INPUT_SYSTEM
@@ -19,13 +21,40 @@ namespace HomeSandbox
         readonly RaycastHit[] hits=new RaycastHit[128];
         bool previousTrigger,previousLeft,previousA,previousB,stickLatch;
         bool previousMenu;
+        bool previousAssets;
+        VRDesktopSurface desktopSurface;
+        VRControllerVisual rightVisual,leftVisual;
         bool xrWasActive;
+        bool xrPoseAligned, viewPosePending;
+        Vector3 requestedFloorPosition;
+        Quaternion requestedViewRotation;
         float pitch;
+        Vector3 safeEyeFloor;
+        bool hasSafeEye;
+        readonly Collider[] bodyOverlaps=new Collider[256];
         public bool IsRoomMenuOpen { get; private set; }
+        public bool IsExitConfirmationOpen { get; private set; }
         int blockWorldInputThrough=-1;
         bool showPlacedAssets=true;
         Vector2 inventoryScroll;
-        public void CloseRoomMenu() { IsRoomMenuOpen=false; blockWorldInputThrough=Time.frameCount+1; }
+        public void CloseRoomMenu() { IsRoomMenuOpen=false;IsExitConfirmationOpen=false; blockWorldInputThrough=Time.frameCount+1; }
+        public void RequestExit()
+        {
+            if(InMenu)return;
+            if(Room.AssetMenu)Room.AssetMenu.Close();
+            IsRoomMenuOpen=true;IsExitConfirmationOpen=true;
+        }
+        public void CancelExit() { IsExitConfirmationOpen=false; }
+        public void ConfirmExit(bool save)
+        {
+            if(!IsExitConfirmationOpen)return;
+            if(save && !Room.GetComponent<LayoutStore>().TrySave())return;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying=false;
+#else
+            Application.Quit();
+#endif
+        }
         public void ToggleRoomMenu()
         {
             if(InMenu) return;
@@ -33,29 +62,58 @@ namespace HomeSandbox
             else { if(Room.AssetMenu) Room.AssetMenu.Close(); IsRoomMenuOpen=true; }
         }
         public void ResetDesktopView() { pitch=0; View.transform.localRotation=Quaternion.identity; }
+        public void SetViewPose(Vector3 floorPosition,Quaternion rotation)
+        {
+            requestedFloorPosition=floorPosition; requestedViewRotation=rotation;
+            viewPosePending=true;
+            hasSafeEye=false;
+            transform.SetPositionAndRotation(floorPosition,rotation);
+            if(!XRSettings.isDeviceActive) ResetDesktopView();
+            else if(Pose(InputDevices.GetDeviceAtXRNode(XRNode.Head),out var p,out var q))
+            {
+                View.transform.SetLocalPositionAndRotation(p,q);
+                AlignXRView();
+            }
+        }
+        void AlignXRView()
+        {
+            var forward=Vector3.ProjectOnPlane(View.transform.localRotation*Vector3.forward,Vector3.up);
+            if(forward.sqrMagnitude<.001f) return;
+            // Spawn the eyes at the requested floor position and heading, preserving head pitch/roll.
+            transform.rotation=requestedViewRotation*Quaternion.Inverse(Quaternion.LookRotation(forward,Vector3.up));
+            var offset=View.transform.localPosition; offset.y=0;
+            transform.position=requestedFloorPosition-transform.rotation*offset;
+            viewPosePending=false; xrPoseAligned=true;
+        }
         bool Occluded(Ray ray,float distance)
         {
             int count=Physics.RaycastNonAlloc(ray,hits,Mathf.Max(0,distance-.02f),~0,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<count;i++) if(hits[i].collider.GetComponent<RoomObstacle>()) return true;
+            for(int i=0;i<count;i++) if(hits[i].collider.GetComponentInParent<RoomObstacle>()) return true;
             return false;
         }
-        void Start() { Application.targetFrameRate=72; }
+        void Start()
+        {
+            Application.targetFrameRate=72;
+            desktopSurface=gameObject.AddComponent<VRDesktopSurface>();desktopSurface.Player=this;
+            rightVisual=VRControllerVisual.Create(transform,false);leftVisual=VRControllerVisual.Create(transform,true);
+        }
         void Update()
         {
             bool xr=XRSettings.isDeviceActive;
-            // Desktop controls live in the overlay; retain the world panel for headset use.
+            // All menus now use the shared PC presentation in both modes.
             if(Room.StartScreen && Room.StartScreen.SharedCatalog)
             {
                 var catalog=Room.StartScreen.SharedCatalog.gameObject;
-                if(catalog.activeSelf!=xr) catalog.SetActive(xr);
+                if(catalog.activeSelf) catalog.SetActive(false);
             }
-            if(InMenu || xr) IsRoomMenuOpen=false;
+            if(InMenu) IsRoomMenuOpen=false;
             if(xr && !xrWasActive)
             {
                 SubsystemManager.GetSubsystems(subsystems);
                 foreach(var subsystem in subsystems) subsystem.TrySetTrackingOriginMode(TrackingOriginModeFlags.Floor);
             }
             xrWasActive=xr;
+            if(!xr) xrPoseAligned=false;
             if(xr) UpdateXR(); else UpdateDesktop();
         }
         bool Pose(UnityEngine.XR.InputDevice device,out Vector3 position,out Quaternion rotation)
@@ -66,75 +124,161 @@ namespace HomeSandbox
         void UpdateXR()
         {
             var head=InputDevices.GetDeviceAtXRNode(XRNode.Head);
-            if(Pose(head,out var hp,out var hr)) View.transform.SetLocalPositionAndRotation(hp,hr);
+            if(Pose(head,out var hp,out var hr))
+            {
+                View.transform.SetLocalPositionAndRotation(hp,hr);
+                if(!xrPoseAligned || viewPosePending)
+                {
+                    if(!viewPosePending) { requestedFloorPosition=transform.position; requestedViewRotation=transform.rotation; }
+                    AlignXRView();
+                }
+                ConstrainTrackedHead();
+            }
             var right=InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-            bool tracked=Pose(right,out var p,out var q);
-            Pointer.enabled=tracked;
-            if(tracked)
-            {
-                var ray=new Ray(transform.TransformPoint(p),transform.rotation*q*Vector3.forward);
-                right.TryGetFeatureValue(CommonUsages.triggerButton,out bool trigger);
-                right.TryGetFeatureValue(CommonUsages.primaryButton,out bool a);
-                right.TryGetFeatureValue(CommonUsages.secondaryButton,out bool b);
-                right.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 stick);
-                if(!InMenu && Mathf.Abs(stick.x)>.7f && !stickLatch)
-                {
-                    float angle=Mathf.Sign(stick.x)*45;
-                    if(Room.Held) Room.Rotate(angle); else transform.RotateAround(View.transform.position,Vector3.up,angle);
-                    stickLatch=true;
-                }
-                if(Mathf.Abs(stick.x)<.25f) stickLatch=false;
-                if(!InMenu && a && !previousA) Room.Delete();
-                if(!InMenu && b && !previousB) Room.Cancel();
-                Point(ray,trigger && !previousTrigger,Pointer);
-                previousTrigger=trigger; previousA=a; previousB=b;
-            }
-            else { previousTrigger=false; previousA=false; previousB=false; if(Room.Held) Room.Cancel(); }
             var left=InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-            left.TryGetFeatureValue(CommonUsages.primaryButton,out bool menu);
-            if(menu && !previousMenu && Room.AssetMenu) Room.AssetMenu.Toggle(); previousMenu=menu;
-            if(Room.Held && !InMenu) { right.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 liftStick); if(Mathf.Abs(liftStick.y)>.5f) Room.Lift(liftStick.y*Time.deltaTime); }
-            bool leftTracked=Pose(left,out p,out q) && !InMenu; TeleportPointer.enabled=leftTracked;
-            if(leftTracked)
+            bool rightTracked=Pose(right,out var rp,out var rq),leftTracked=Pose(left,out var lp,out var lq);
+            rightVisual.Track(rightTracked,rp,rq);leftVisual.Track(leftTracked,lp,lq);
+            right.TryGetFeatureValue(CommonUsages.triggerButton,out bool trigger);
+            right.TryGetFeatureValue(CommonUsages.gripButton,out bool grip);
+            right.TryGetFeatureValue(CommonUsages.primaryButton,out bool a);
+            right.TryGetFeatureValue(CommonUsages.secondaryButton,out bool b);
+            right.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 turn);
+            left.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 walk);
+            left.TryGetFeatureValue(CommonUsages.primaryButton,out bool x);
+            left.TryGetFeatureValue(CommonUsages.secondaryButton,out bool y);
+            left.TryGetFeatureValue(CommonUsages.triggerButton,out bool teleport);
+            if(!leftTracked) {walk=Vector2.zero;x=false;y=false;teleport=false;}
+            if(!rightTracked) {turn=Vector2.zero;a=false;b=false;trigger=false;grip=false;}
+            ApplyVRControls(walk,turn,x,y,a,b,grip,Time.deltaTime);
+            bool aim=rightTracked&&TryGetControllerRay(XRNode.RightHand,out var ray);
+            Pointer.enabled=aim;
+            if(aim)
             {
-                var ray=new Ray(transform.TransformPoint(p),transform.rotation*q*Vector3.forward);
-                left.TryGetFeatureValue(CommonUsages.triggerButton,out bool trigger);
-                var plane=new Plane(Vector3.up,Vector3.zero);
-                bool target=plane.Raycast(ray,out float distance) && distance<12;
-                if(target && Occluded(ray,distance)) target=false;
-                var dest=target?ray.GetPoint(distance):ray.GetPoint(6);
-                bool valid=target && CanStand(dest);
-                Draw(TeleportPointer,ray.origin,dest,valid?Color.cyan:Color.gray);
-                if(trigger && !previousLeft && valid && !Room.Held)
-                {
-                    var offset=View.transform.position-transform.position; offset.y=0;
-                    transform.position=dest-offset;
-                }
-                previousLeft=trigger;
+                TryGetControllerRay(XRNode.RightHand,out ray);
+                bool ui=desktopSurface.Point(ray,trigger&&!previousTrigger,trigger,b&&!previousB,turn.y,out var end);
+                if(ui)Draw(Pointer,ray.origin,end,Color.cyan);
+                else if(!VRModal && Time.frameCount>blockWorldInputThrough)Point(ray,trigger&&!previousTrigger,Pointer);
+                else Draw(Pointer,ray.origin,ray.GetPoint(4),Color.gray);
             }
-            else previousLeft=false;
+            else if(Room.Held)Room.Cancel();
+            previousTrigger=trigger;previousB=b;
+            bool leftAim=leftTracked&&!VRModal&&!Room.Held&&TryGetControllerRay(XRNode.LeftHand,out ray);
+            TeleportPointer.enabled=leftAim;
+            if(leftAim)
+            {
+                TryGetControllerRay(XRNode.LeftHand,out ray);
+                var plane=new Plane(Vector3.up,Vector3.zero);
+                bool target=plane.Raycast(ray,out float distance)&&distance<12;
+                if(target&&Occluded(ray,distance))target=false;
+                var dest=target?ray.GetPoint(distance):ray.GetPoint(6);
+                bool valid=target&&CanStand(dest);
+                Draw(TeleportPointer,ray.origin,dest,valid?Color.cyan:Color.gray);
+                if(teleport&&!previousLeft&&valid)
+                {var offset=View.transform.position-transform.position;offset.y=0;transform.position=dest-offset;safeEyeFloor=dest;hasSafeEye=true;}
+            }
+            previousLeft=teleport;
+        }
+        bool VRModal => InMenu||IsRoomMenuOpen||(Room.AssetMenu&&Room.AssetMenu.IsOpen);
+        public void ApplyVRControls(Vector2 walk,Vector2 turn,bool x,bool y,bool a,bool b,bool grip,float deltaTime)
+        {
+            if(x&&!previousMenu)ToggleRoomMenu();
+            if(y&&!previousAssets&&Room.AssetMenu)Room.AssetMenu.Toggle();
+            previousMenu=x;previousAssets=y;
+            if(!VRModal)
+            {
+                if(Mathf.Abs(turn.x)>.7f&&!stickLatch)
+                {transform.RotateAround(View.transform.position,Vector3.up,Mathf.Sign(turn.x)*45);stickLatch=true;}
+                if(walk.magnitude>.2f)
+                {
+                    var forward=Vector3.ProjectOnPlane(View.transform.forward,Vector3.up).normalized;
+                    var step=(Vector3.Cross(Vector3.up,forward)*walk.x+forward*walk.y);
+                    var move=Vector3.ClampMagnitude(step,1)*Mathf.Clamp(deltaTime,0,.05f)*2;
+                    MovePlayer(move);
+                }
+                if(a&&!previousA&&Room.Held)Room.Rotate(45);
+                if(b&&!previousB)Room.Cancel();
+                if(grip&&Room.Held&&Mathf.Abs(turn.y)>.3f)Room.Lift(turn.y*Mathf.Clamp(deltaTime,0,.05f));
+            }
+            if(Mathf.Abs(turn.x)<.25f)stickLatch=false;
+            previousA=a;
+        }
+        bool AimPose(XRNode hand,out Vector3 position,out Quaternion rotation)
+        {
+            position=default;rotation=Quaternion.identity;
+#if ENABLE_INPUT_SYSTEM
+            var controller=hand==XRNode.RightHand?UnityEngine.InputSystem.XR.XRController.rightHand:UnityEngine.InputSystem.XR.XRController.leftHand;
+            // OpenXR and Input System ship different PoseControl types. Read their common children.
+            var aimPosition=controller?.TryGetChildControl<UnityEngine.InputSystem.Controls.Vector3Control>("pointer/position");
+            var aimRotation=controller?.TryGetChildControl<UnityEngine.InputSystem.Controls.QuaternionControl>("pointer/rotation");
+            var aimTracked=controller?.TryGetChildControl<UnityEngine.InputSystem.Controls.ButtonControl>("pointer/isTracked");
+            var aimState=controller?.TryGetChildControl<UnityEngine.InputSystem.Controls.IntegerControl>("pointer/trackingState");
+            if(aimPosition!=null&&aimRotation!=null&&aimTracked!=null&&aimState!=null)
+            {
+                var required=(int)(InputTrackingState.Position|InputTrackingState.Rotation);
+                if(aimTracked.isPressed&&(aimState.ReadValue()&required)==required){position=aimPosition.ReadValue();rotation=aimRotation.ReadValue();return true;}
+            }
+#endif
+            var device=InputDevices.GetDeviceAtXRNode(hand);
+            return device.isValid&&device.TryGetFeatureValue(new InputFeatureUsage<Vector3>("PointerPosition"),out position)&&device.TryGetFeatureValue(new InputFeatureUsage<Quaternion>("PointerRotation"),out rotation);
+        }
+        public bool TryGetControllerRay(XRNode hand,out Ray ray)
+        {
+            ray=default;
+            if(!AimPose(hand,out var position,out var rotation))return false;
+            ray=new Ray(transform.TransformPoint(position),transform.rotation*rotation*Vector3.forward);return true;
         }
         bool CanStand(Vector3 point)
         {
+            Physics.SyncTransforms();
             var flow=Room.StartScreen;
             if(flow && flow.Maps!=null && flow.Maps.Length>0)
             {
                 var boundary=flow.Maps[flow.SelectedMap].WalkBoundary;
-                if(boundary!=null && !PlanWalkBoundary.Contains(boundary,new Vector2(point.x,point.z),.3f)) return false;
+                if(boundary!=null && !PlanWalkBoundary.Contains(boundary,new Vector2(point.x,point.z),.25f)) return false;
             }
-            if(Mathf.Abs(point.x)>Room.HalfSize.x-.3f || Mathf.Abs(point.z)>Room.HalfSize.y-.3f) return false;
-            foreach(var collider in Physics.OverlapCapsule(point+Vector3.up*.3f,point+Vector3.up*1.65f,.25f))
-                if(collider.GetComponent<RoomObstacle>()) return false;
-            foreach(var item in Room.Items)
-            {
-                var b=item.GetComponent<BoxCollider>().bounds; b.Expand(.5f);
-                var p=point; p.y=b.center.y; if(b.Contains(p)) return false;
-            }
+            if(Mathf.Abs(point.x)>Room.HalfSize.x-.25f || Mathf.Abs(point.z)>Room.HalfSize.y-.25f) return false;
+            int count=Physics.OverlapCapsuleNonAlloc(point+Vector3.up*.26f,point+Vector3.up*1.4f,.25f,bodyOverlaps,~0,QueryTriggerInteraction.Ignore);
+            if(count==bodyOverlaps.Length) return false;
+            for(int i=0;i<count;i++) if(SandboxCollision.Solid(bodyOverlaps[i],Room.Held)) return false;
             return true;
+        }
+        Vector3 ResolveBodyMove(Vector3 origin,Vector3 delta)
+        {
+            delta.y=0;
+            // Small steps prevent thin walls being skipped, including large tracking/frame changes.
+            int steps=Mathf.Max(1,Mathf.CeilToInt(delta.magnitude/.04f));
+            var step=delta/steps;
+            for(int i=0;i<steps;i++)
+            {
+                if(CanStand(origin+step)) { origin+=step;continue; }
+                var x=new Vector3(step.x,0,0);if(CanStand(origin+x))origin+=x;
+                var z=new Vector3(0,0,step.z);if(CanStand(origin+z))origin+=z;
+            }
+            return origin;
+        }
+        public void MovePlayer(Vector3 delta)
+        {
+            var eye=View.transform.position;eye.y=transform.position.y;
+            var destination=ResolveBodyMove(eye,delta);
+            transform.position+=destination-eye;
+            safeEyeFloor=destination;hasSafeEye=true;
+        }
+        void ConstrainTrackedHead()
+        {
+            if(InMenu) { hasSafeEye=false;return; }
+            var eye=View.transform.position;eye.y=transform.position.y;
+            if(hasSafeEye)
+            {
+                var destination=ResolveBodyMove(safeEyeFloor,eye-safeEyeFloor);
+                transform.position+=destination-eye;
+                safeEyeFloor=destination;
+            }
+            else if(CanStand(eye)) { safeEyeFloor=eye;hasSafeEye=true; }
         }
         void UpdateDesktop()
         {
             Pointer.enabled=false; TeleportPointer.enabled=false;
+            rightVisual.gameObject.SetActive(false);leftVisual.gameObject.SetActive(false);
             if(InMenu) return;
             Vector2 mouse,delta; bool click,look,rotate,cancel,delete,save,load; Vector2 move;
 #if ENABLE_INPUT_SYSTEM
@@ -160,8 +304,7 @@ namespace HomeSandbox
             if(Time.frameCount<=blockWorldInputThrough || new Rect(Screen.width-264,0,264,56).Contains(new Vector2(mouse.x,Screen.height-mouse.y))) return;
             if(look) { transform.Rotate(0,delta.x*.12f,0); pitch=Mathf.Clamp(pitch-delta.y*.12f,-75,75); View.transform.localRotation=Quaternion.Euler(pitch,0,0); }
             var step=(transform.right*move.x+transform.forward*move.y); step.y=0;
-            var destination=transform.position+Vector3.ClampMagnitude(step,1)*Mathf.Min(Time.deltaTime,.05f)*2;
-            if(CanStand(destination)) transform.position=destination;
+            MovePlayer(Vector3.ClampMagnitude(step,1)*Mathf.Min(Time.deltaTime,.05f)*2);
             if(rotate) Room.Rotate(45); if(cancel) Room.Cancel(); if(delete) Room.Delete();
             if(save) Room.GetComponent<LayoutStore>().Save(); if(load) Room.GetComponent<LayoutStore>().Load();
             Point(View.ScreenPointToRay(mouse),click,null);
@@ -195,7 +338,13 @@ namespace HomeSandbox
         { line.SetPosition(0,from); line.SetPosition(1,to); line.startColor=color; line.endColor=color; }
         void OnGUI()
         {
-            if(XRSettings.isDeviceActive || InMenu) return;
+            using var screen=DesktopGUI.Begin(this);
+            if(InMenu) return;
+            if(VRDesktopSurface.Current && VRDesktopSurface.Current.IsActive)
+            {
+                if(IsRoomMenuOpen) DrawRoomMenu();
+                return;
+            }
             if(GUI.Button(new Rect(Screen.width-112,12,100,32),IsRoomMenuOpen?"CLOSE MENU":"MENU")) ToggleRoomMenu();
             if(IsRoomMenuOpen) { DrawRoomMenu(); return; }
             if(Room.AssetMenu && Room.AssetMenu.IsOpen) return;
@@ -209,6 +358,18 @@ namespace HomeSandbox
             var color=GUI.color;GUI.color=new Color(.06f,.12f,.12f);
             GUI.DrawTexture(new Rect(90,60,720,630),Texture2D.whiteTexture);GUI.color=color;
             GUI.Box(new Rect(90,60,720,630),"HOME / SANDBOX - ROOM MENU");
+            if(IsExitConfirmationOpen)
+            {
+                GUI.Label(new Rect(115,118,670,35),"EXIT APPLICATION?");
+                GUI.Label(new Rect(115,165,670,65),"Unsaved changes will be lost. Save and Exit saves the current room only.");
+                GUI.Label(new Rect(115,244,670,60),Room.Held?"Place or cancel the held furniture before saving.":Room.Status);
+                GUI.enabled=!Room.Held;
+                if(GUI.Button(new Rect(115,330,670,48),"SAVE CURRENT ROOM AND EXIT"))ConfirmExit(true);
+                GUI.enabled=true;
+                if(GUI.Button(new Rect(115,400,670,48),"EXIT WITHOUT SAVING"))ConfirmExit(false);
+                if(GUI.Button(new Rect(115,500,670,48),"CANCEL / KEEP DESIGNING"))CancelExit();
+                GUI.matrix=old;return;
+            }
             GUI.Label(new Rect(115,96,665,30),"Arrange your room, save your layout, or return to map selection.");
             if(GUI.Button(new Rect(115,136,430,42),"APARTMENT ASSETS")) { CloseRoomMenu(); if(Room.AssetMenu) Room.AssetMenu.Toggle(); }
             if(GUI.Button(new Rect(560,136,225,42),"RESUME ROOM")) CloseRoomMenu();
@@ -228,7 +389,8 @@ namespace HomeSandbox
             if(GUI.Button(new Rect(565,478,220,40),"DELETE SELECTED")) Room.Delete();
             GUI.enabled=true;
             GUI.Label(new Rect(115,532,670,60),Room.Items.Count+" pieces | "+Room.Status);
-            if(GUI.Button(new Rect(115,605,670,48),"BACK TO HOME / CHOOSE MAP")) { CloseRoomMenu();Room.StartScreen.Show(); }
+            if(GUI.Button(new Rect(115,605,465,48),"BACK TO HOME / CHOOSE MAP")) { CloseRoomMenu();Room.StartScreen.Show(); }
+            if(GUI.Button(new Rect(595,605,190,48),"EXIT APP"))RequestExit();
             GUI.matrix=old;
         }
         void DrawInventory()
