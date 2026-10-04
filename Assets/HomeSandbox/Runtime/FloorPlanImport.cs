@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using Screen = HomeSandbox.DesktopScreen;
+using GUI = HomeSandbox.DesktopGUI;
 using UnityEngine.XR;
 namespace HomeSandbox
 {
@@ -145,15 +147,7 @@ namespace HomeSandbox
             else { index=list.Count; list.Add(map); }
             Flow.Maps=list.ToArray();
             if(select) Flow.SelectMap(index);
-            AddVRButton(index);
-        }
-        void AddVRButton(int index)
-        {
-            var old=Flow.Welcome.transform.Find("Select imported plan"); if(old) Destroy(old.gameObject);
-            var go=GameObject.CreatePrimitive(PrimitiveType.Cube); go.name="Select imported plan"; go.transform.SetParent(Flow.Welcome.transform,false); go.transform.localPosition=new Vector3(0,1.4f,-.06f); go.transform.localScale=new Vector3(3,.27f,.03f); go.GetComponent<Renderer>().sharedMaterial=wallMaterial;
-            var b=go.AddComponent<RoomButton>(); b.Command=11; b.ItemId=index;
-            var label=new GameObject("Imported plan label"); label.transform.SetParent(go.transform,false); label.transform.localScale=new Vector3(1/3f,1/.27f,1/.03f); label.transform.localPosition=new Vector3(-.45f,.25f,-.6f);
-            var text=label.AddComponent<TextMesh>(); text.text="SELECT IMPORTED PLAN"; text.color=Color.black; text.fontSize=48; text.characterSize=.012f;
+            // The shared desktop/VR card screen reads the updated Maps array.
         }
         static void Make(GameObject root,string name,Vector3 pos,Vector3 size,Material mat,bool obstacle)
         { var go=FurnitureCatalog.Part(root,name,pos,size,mat); go.GetComponent<Collider>().enabled=true; if(obstacle) go.AddComponent<RoomObstacle>(); }
@@ -165,7 +159,8 @@ namespace HomeSandbox
         }
         void OnGUI()
         {
-            if(!Flow.IsOpen || XRSettings.isDeviceActive) return;
+            using var screen=DesktopGUI.Begin(this);
+            if(!Flow.IsOpen) return;
             if(!open) return;
             GUI.depth=-10;
             var old=GUI.matrix; float scale=Mathf.Min(Screen.width/1100f,Screen.height/760f); GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
@@ -311,7 +306,7 @@ namespace HomeSandbox
         }
         Vector2 ToPreview(Vector2 p) => new Vector2(40+(p.x/draft.width+.5f)*650,150+(.5f-p.y/draft.depth)*440);
         static void DrawLine(Vector2 a,Vector2 b)
-        { var matrix=GUI.matrix;GUIUtility.RotateAroundPivot(Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg,a);GUI.DrawTexture(new Rect(a.x,a.y,(b-a).magnitude,2),Texture2D.whiteTexture);GUI.matrix=matrix; }
+        { var matrix=GUI.matrix;DesktopGUI.RotateAroundPivot(Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg,a);GUI.DrawTexture(new Rect(a.x,a.y,(b-a).magnitude,2),Texture2D.whiteTexture);GUI.matrix=matrix; }
         Vector2 ToPlan(Vector2 p) => new Vector2(((p.x-40)/650-.5f)*draft.width,(.5f-(p.y-150)/440)*draft.depth);
         void OnDestroy() { if(wallMaterial) Destroy(wallMaterial); if(floorMaterial) Destroy(floorMaterial);if(frameMaterial) Destroy(frameMaterial);if(glassMaterial) Destroy(glassMaterial); foreach(var texture in ownedImages) if(texture) Destroy(texture); }
     }

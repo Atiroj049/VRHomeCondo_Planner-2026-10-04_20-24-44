@@ -1,4 +1,6 @@
 using UnityEngine;
+using Screen = HomeSandbox.DesktopScreen;
+using GUI = HomeSandbox.DesktopGUI;
 using UnityEngine.XR;
 namespace HomeSandbox
 {
@@ -42,7 +44,7 @@ namespace HomeSandbox
             Button("< PREVIOUS",new Vector3(-.6f,-.82f,0),13,-1,.58f);
             Button("NEXT >",new Vector3(0,-.82f,0),13,1,.58f);
             Button("CLOSE",new Vector3(.6f,-.82f,0),12,0,.58f);
-            panel.SetActive(XRSettings.isDeviceActive);
+            panel.SetActive(false);
         }
         void Label(string text,Vector3 position,float size)
         {
@@ -58,8 +60,10 @@ namespace HomeSandbox
         }
         void OnGUI()
         {
-            if(Room.StartScreen.IsOpen || XRSettings.isDeviceActive) return;
-            if(GUI.Button(new Rect(Screen.width-252,12,130,32),IsOpen?"CLOSE ASSETS [Tab]":"ASSETS [Tab]")) Toggle();
+            using var screen=DesktopGUI.Begin(this);
+            if(Room.StartScreen.IsOpen) return;
+            if(!(VRDesktopSurface.Current && VRDesktopSurface.Current.IsActive) &&
+                GUI.Button(new Rect(Screen.width-252,12,130,32),IsOpen?"CLOSE ASSETS [Tab]":"ASSETS [Tab]")) Toggle();
             if(!IsOpen) return;
             if(previewPage!=page || previewSearch!=search) { previews.Clear();previewPage=page;previewSearch=search; }
             if(cardLabel==null) cardLabel=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,wordWrap=true,fontSize=12};

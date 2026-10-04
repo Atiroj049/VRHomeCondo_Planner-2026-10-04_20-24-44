@@ -1,7 +1,15 @@
 {
   "dependencies": {
+    "com.meta.xr.sdk.all": "207.0.0",
+    "com.meta.xr.sdk.core": "207.0.0",
+    "com.meta.xr.sdk.interaction.ovr": "207.0.0",
     "com.unity.ai.assistant": "2.19.0-pre.2",
     "com.unity.multiplayer.center": "1.0.1",
+    "com.unity.xr.androidxr-openxr": "1.1.0",
+    "com.unity.xr.hands": "1.7.3",
+    "com.unity.xr.interaction.toolkit": "3.3.2",
+    "com.unity.xr.meta-openxr": "2.6.1",
+    "com.unity.xr.oculus": "4.5.5",
     "com.unity.xr.openxr": "1.18.0",
     "com.unity.modules.accessibility": "1.0.0",
     "com.unity.modules.adaptiveperformance": "1.0.0",
