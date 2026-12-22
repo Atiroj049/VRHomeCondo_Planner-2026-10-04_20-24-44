@@ -4,6 +4,24 @@
 
 โปรเจกต์นี้เป็นแอปพลิเคชัน Virtual Reality (VR) ที่พัฒนาขึ้นเพื่อช่วยให้ผู้ที่สนใจซื้อบ้าน คอนโด หรือต้องการตกแต่งภายใน สามารถจำลองพื้นที่และทดลองจัดวางเฟอร์นิเจอร์ในสเกล 1:1 ได้เสมือนจริง ช่วยลดความเสี่ยงในการซื้อเฟอร์นิเจอร์ผิดขนาด และคำนวณค่าใช้จ่ายเบื้องต้นได้ทันที
 
+**In English:** A VR app (Unity 6, OpenXR) for Meta Quest 2 and PC. Users walk through a room at 1:1 scale and place, rotate, lift and delete furniture. Collision checks and a 25 cm snap grid stop items going through walls, the running price of placed furniture is shown, layouts save and load as JSON, and an imported floor plan image becomes a 3D room.
+
+## 🎬 Demo
+
+https://github.com/Atiroj049/VRHomeCondo_Planner-2026-10-04_20-24-44/raw/main/docs/media/demo.mp4
+
+[ดูวิดีโอเดโม (68 วินาที, โหมด PC)](docs/media/demo.mp4)
+
+## 🖼️ ภาพหน้าจอ (Screenshots)
+
+![เลือกห้องจาก Plan Library](docs/media/plan-library.png)
+
+| คลังเฟอร์นิเจอร์พร้อมราคา | ห้องหลังจัดวางเฟอร์นิเจอร์ |
+|---|---|
+| ![Furniture library](docs/media/furniture-library.png) | ![Placed furniture](docs/media/room.png) |
+
+![นำเข้าแปลนห้องและตรวจจับผนัง ประตู หน้าต่าง](docs/media/import-floor-plan.png)
+
 ## 🌟 ฟีเจอร์หลัก (Key Features)
 
 *   **Virtual Reality & Desktop Mode:** รองรับการใช้งานทั้งบนแว่น VR (Meta Quest 2) เพื่อประสบการณ์ที่สมจริง และบน PC (Desktop) สำหรับการทดสอบและใช้งานทั่วไป
@@ -69,3 +87,7 @@
 *   นางสาว ดาวประกาย เสาร์สิงห์ (67543210027-8)
 *   นางสาว กชพร วงศ์ใหญ่ (67543210067-4)
 *   นาย อติโรจน์ กุหลั่น (67543210049-2)
+
+**บทบาท (My role)**
+* อติโรจน์ กุหลั่น: พัฒนาแอปใน Unity โดยใช้ผู้ช่วยเขียนโค้ด AI (กำหนดการทำงานของแอป ประกอบส่วนต่าง ๆ และทดสอบบน Quest 2)
+* ดาวประกาย เสาร์สิงห์ และ กชพร วงศ์ใหญ่: จัดทำเอกสารและนำเสนอ
