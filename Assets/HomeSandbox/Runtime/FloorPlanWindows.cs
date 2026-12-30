@@ -6,62 +6,72 @@ namespace HomeSandbox
 {
     public static class FloorPlanWindows
     {
-        // Only suggest framed gaps on the exterior. Interior openings stay unclassified.
+        // Classify exterior gaps by parallel frame strokes, independent of plan width.
         public static List<Rect> Suggest(FloorPlanImport.Plan plan, Func<float,float,float> grey)
         {
             var result=new List<Rect>();
-            for(int axis=0;axis<2;axis++) for(int side=0;side<2;side++)
+            foreach(var gap in FloorPlanOpeningGaps.Find(plan))
             {
-                float extent=axis==0?plan.depth:plan.width;
-                float boundary=side==0?float.MaxValue:float.MinValue;
-                foreach(var r in plan.walls)
+                if(!gap.Exterior)continue;
+                var opening=gap.Opening;
+                bool horizontal=gap.Horizontal;
+                float line=horizontal?opening.center.y:opening.center.x;
+                float start=horizontal?opening.xMin:opening.yMin,end=horizontal?opening.xMax:opening.yMax;
+                float step=Mathf.Max(.002f,(horizontal?plan.depth:plan.width)/1024f);
+                float reach=Mathf.Max(.10f,gap.Thickness*.8f);
+                // Test paired frame strokes along the gap. This also separates an adjacent
+                // door and window, rather than classifying their combined span as one opening.
+                const int samples=96;int runStart=-1,lastHit=-1,hits=0;
+                for(int sample=0;sample<=samples;sample++)
                 {
-                    float v=axis==0?(side==0?r.yMin:r.yMax):(side==0?r.xMin:r.xMax);
-                    boundary=side==0?Mathf.Min(boundary,v):Mathf.Max(boundary,v);
-                }
-                float inset=extent*.026f;
-                float line=boundary+(side==0?inset:-inset);
-                var spans=new List<Vector2>();
-                foreach(var r in plan.walls)
-                {
-                    float lo=axis==0?r.yMin:r.xMin,hi=axis==0?r.yMax:r.xMax;
-                    if(lo<=Mathf.Max(boundary,line) && hi>=Mathf.Min(boundary,line)) spans.Add(axis==0?new Vector2(r.xMin,r.xMax):new Vector2(r.yMin,r.yMax));
-                }
-                spans.Sort((a,b)=>a.x.CompareTo(b.x));
-                if(spans.Count<2) continue;
-                float end=spans[0].y;
-                for(int i=1;i<spans.Count;i++)
-                {
-                    float start=spans[i].x, gap=start-end;
-                    // Narrow gaps are ambiguous (door thresholds can also have paired strokes).
-                    float span=axis==0?plan.width:plan.depth;
-                    if(gap>Mathf.Max(.3f,span*.12f) && gap<span*.4f)
+                    float along=Mathf.Lerp(start,end,(sample+.5f)/samples);
+                    int bands=0;float first=0,last=0,firstTone=1,lastTone=1;bool inside=false;
+                    if(sample<samples)for(float offset=-reach;offset<=reach;offset+=step)
                     {
-                        // Two separated long strokes, not a single thresholded gap.
-                        var bands=new List<float>(); bool inside=false;
-                        float step=extent/1024f;
-                        for(float offset=-inset;offset<=inset;offset+=step)
-                        {
-                            int hits=0;
-                            for(int s=0;s<80;s++)
-                            {
-                                float along=Mathf.Lerp(end,start,(s+.5f)/80f);
-                                if((axis==0?grey(along,line+offset):grey(line+offset,along))<.72f) hits++;
-                            }
-                            bool dark=hits>=70;
-                            if(dark && !inside) bands.Add(line+offset);
-                            inside=dark;
-                        }
-                        if(bands.Count>=2)
-                        {
-                            float centre=(bands[0]+bands[bands.Count-1])*.5f;
-                            result.Add(axis==0?new Rect(end,centre-.06f,gap,.12f):new Rect(centre-.06f,end,.12f,gap));
-                        }
+                        float across=line+offset;
+                        float centre=horizontal?grey(along,across):grey(across,along);
+                        float a=horizontal?grey(along,across-step*2):grey(across-step*2,along);
+                        float b=horizontal?grey(along,across+step*2):grey(across+step*2,along);
+                        bool dark=centre<.94f && centre+.025f<(a+b)*.5f;
+                        if(dark && !inside){if(bands==0){first=offset;firstTone=centre;}last=offset;lastTone=centre;bands++;}
+                        inside=dark;
                     }
-                    end=Mathf.Max(end,spans[i].y);
+                    bool framed=bands>=2 && last-first>=step*2.5f;
+                    float pane=0;
+                    for(int s=1;s<8;s++)
+                    {
+                        float across=line+Mathf.Lerp(first,last,s/8f);
+                        pane=Mathf.Max(pane,horizontal?grey(along,across):grey(across,along));
+                    }
+                    framed=framed && pane>Mathf.Min(firstTone,lastTone)+.025f;
+                    if(framed){if(runStart<0)runStart=sample;lastHit=sample;hits++;}
+                    int mullionSamples=Mathf.Max(2,Mathf.CeilToInt(.16f/(end-start)*samples));
+                    if(runStart>=0 && (sample==samples || sample-lastHit>mullionSamples))
+                    {
+                        float a=Mathf.Lerp(start,end,runStart/(float)samples),b=Mathf.Lerp(start,end,(lastHit+1f)/samples);
+                        if(a-start<.08f)a=start;if(end-b<.08f)b=end;
+                        if(b-a>=.22f && hits>=(lastHit-runStart+1)*.72f)
+                            result.Add(horizontal?new Rect(a,line-.04f,b-a,.08f):new Rect(line-.04f,a,.08f,b-a));
+                        runStart=-1;lastHit=-1;hits=0;
+                    }
                 }
             }
             return result;
+        }
+
+        public static void TrimAcceptedDoors(FloorPlanImport.Plan plan)
+        {
+            foreach(var door in plan.doors)if(door.confirmed)
+                for(int i=plan.windows.Count-1;i>=0;i--)
+                {
+                    var window=plan.windows[i];if(!window.Overlaps(door.opening))continue;
+                    bool horizontal=window.width>=window.height;
+                    float a=horizontal?window.xMin:window.yMin,b=horizontal?window.xMax:window.yMax;
+                    float left=horizontal?door.opening.xMin:door.opening.yMin,right=horizontal?door.opening.xMax:door.opening.yMax;
+                    plan.windows.RemoveAt(i);
+                    if(left-a>=.22f)plan.windows.Add(horizontal?new Rect(a,window.y,left-a,window.height):new Rect(window.x,a,window.width,left-a));
+                    if(b-right>=.22f)plan.windows.Add(horizontal?new Rect(right,window.y,b-right,window.height):new Rect(window.x,right,window.width,b-right));
+                }
         }
 
         public static void Build(GameObject root, Rect r, Material wall, Material frame, Material glass)

@@ -41,15 +41,7 @@ namespace HomeSandbox
             var entry=Library?Library.Find(key):null;
             if(entry==null || !entry.Prefab) throw new System.ArgumentException("Missing catalog asset: "+key);
             var go=Instantiate(entry.Prefab,position,rotation,FurnitureRoot);
-            // Keep the placement root at unit scale; geometry and its collision box agree.
-            foreach(Transform model in go.transform)
-            {
-                model.localPosition*=ApartmentModelScale;
-                model.localScale*=ApartmentModelScale;
-            }
-            var box=go.GetComponent<BoxCollider>();
-            box.center*=ApartmentModelScale;
-            box.size*=ApartmentModelScale;
+            ApartmentDimensions.Fit(go,entry.Name);
             var item=go.GetComponent<FurnitureItem>(); Items.Add(item); return item;
         }
         public void BeginAsset(string key)
@@ -98,36 +90,9 @@ namespace HomeSandbox
         }
         void MoveHeld(Vector3 target)
         {
-            var start=Held.transform.position;
-            bool validStart=IsValid(Held);
-            if(!validStart && isNew)
-            {
-                // A new preview may start in occupied space. Accept its first clear floor target.
-                Held.transform.position=target;
-                if(!IsValid(Held)) Held.transform.position=start;
-                return;
-            }
-            var delta=target-start;
-            float length=delta.magnitude;
-            if(length<.00001f) return;
-            float travel=SandboxCollision.BoxTravel(Held.GetComponent<BoxCollider>(),delta);
-            Held.transform.position=start+delta/length*travel;
-            if(!IsValid(Held)) Held.transform.position=start;
-            if(travel<length)
-            {
-                // Preserve tangential motion when a drag reaches a wall or another piece.
-                SlideHeld(new Vector3(target.x-Held.transform.position.x,0,0));
-                SlideHeld(new Vector3(0,0,target.z-Held.transform.position.z));
-                SlideHeld(new Vector3(0,target.y-Held.transform.position.y,0));
-            }
-        }
-        void SlideHeld(Vector3 delta)
-        {
-            float length=delta.magnitude;if(length<.00001f)return;
-            var before=Held.transform.position;
-            float travel=SandboxCollision.BoxTravel(Held.GetComponent<BoxCollider>(),delta);
-            Held.transform.position+=delta/length*travel;
-            if(!IsValid(Held))Held.transform.position=before;
+            // While arranging, the preview follows the target freely. Place()
+            // validates the final pose; Cancel() restores the original one.
+            Held.transform.position=target;
         }
         void SnapToContact()
         {
@@ -147,13 +112,8 @@ namespace HomeSandbox
         public void Rotate(float degrees)
         {
             if(!Held) return;
-            var before=Held.transform.rotation;
-            int steps=Mathf.Max(1,Mathf.CeilToInt(Mathf.Abs(degrees)));
-            for(int i=1;i<=steps;i++)
-            {
-                Held.transform.rotation=Quaternion.AngleAxis(degrees*i/steps,Vector3.up)*before;
-                if(!IsValid(Held)) { Held.transform.rotation=before;Message("Rotation blocked by wall or furniture");return; }
-            }
+            Held.transform.rotation=Quaternion.AngleAxis(degrees,Vector3.up)*Held.transform.rotation;
+            Message(IsValid(Held)?"Rotated / trigger to place":"Rotated / keep inside room bounds before placing");
         }
         public bool IsValid(FurnitureItem item)
         {
@@ -161,12 +121,14 @@ namespace HomeSandbox
             var box=item.GetComponent<BoxCollider>(); var bounds=box.bounds;
             if(bounds.min.y<-.02f || bounds.max.y>3) return false;
             if(bounds.min.x< -HalfSize.x+SandboxCollision.Skin || bounds.max.x>HalfSize.x-SandboxCollision.Skin || bounds.min.z< -HalfSize.y+SandboxCollision.Skin || bounds.max.z>HalfSize.y-SandboxCollision.Skin) return false;
-            return SandboxCollision.BoxClear(box);
+            // Every furniture type may overlap while arranging and when placed.
+            // Keep room and height limits consistent with restored layouts.
+            return true;
         }
         public void Place()
         {
             if(!Held) return;
-            if(!IsValid(Held)) { Message("Blocked: keep inside room and clear of furniture"); return; }
+            if(!IsValid(Held)) { Message("Keep the piece inside room bounds and below the ceiling"); return; }
             Held=null; isNew=false; Message("Placed / point at a piece to move it");
         }
         public void Cancel()

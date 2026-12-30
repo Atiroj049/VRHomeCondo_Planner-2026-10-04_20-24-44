@@ -21,7 +21,9 @@ namespace HomeSandbox.Editor
             {
                 if(!settings.HasManagerSettingsForBuildTarget(group)) settings.CreateDefaultManagerSettingsForBuildTarget(group);
                 if(!XRPackageMetadataStore.AssignLoader(settings.ManagerSettingsForBuildTarget(group),"UnityEngine.XR.OpenXR.OpenXRLoader",group)) throw new System.InvalidOperationException("OpenXR assignment failed");
-                settings.SettingsForBuildTarget(group).InitManagerOnStart=true;
+                // Editor Play Mode uses Standalone settings. Keep it on desktop
+                // unless VR preview is explicitly enabled in XR Plug-in Management.
+                settings.SettingsForBuildTarget(group).InitManagerOnStart=group==BuildTargetGroup.Android;
                 var xr=OpenXRSettings.GetSettingsForBuildTargetGroup(group);
                 foreach(var feature in xr.GetFeatures<OpenXRFeature>())
                 {

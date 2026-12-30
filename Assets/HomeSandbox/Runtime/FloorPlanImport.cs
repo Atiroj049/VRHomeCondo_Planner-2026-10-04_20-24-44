@@ -9,13 +9,35 @@ namespace HomeSandbox
 {
     public sealed class FloorPlanImport : MonoBehaviour
     {
-        [Serializable] public class Plan { public float width,depth; public string key; public Rect sourceCrop; public List<Rect> walls=new List<Rect>(); public List<Rect> windows=new List<Rect>(); public List<PlanDoorData> doors=new List<PlanDoorData>(); }
+        [Serializable] public class Plan { public float width,depth; public string key; public Rect sourceCrop; public List<Rect> walls=new List<Rect>(); public List<Rect> windows=new List<Rect>(); public List<PlanDoorData> doors=new List<PlanDoorData>(); public bool groundLevelHouse; public int condoFloor; }
+        int condoFloor=6;
+        static int SavedFloor(int floor) => floor==0?6:Mathf.Clamp(floor,2,30);
+        void SelectFloor(int floor)
+        {
+            condoFloor=SavedFloor(floor);
+            if(draft!=null && draft.condoFloor!=condoFloor)
+            {
+                draft.condoFloor=condoFloor;
+                FloorPlanDetector.UpdateKey(draft);
+            }
+        }
+        bool groundLevelHouse;
+        void SetBuildingType(bool house)
+        {
+            groundLevelHouse=house;
+            if(draft!=null && draft.groundLevelHouse!=house)
+            {
+                draft.groundLevelHouse=house;
+                FloorPlanDetector.UpdateKey(draft);
+            }
+        }
         public StartScreen Flow;
         Texture2D image;
         Plan draft;
         Rect imageCrop=new Rect(0,0,1,1);
         bool open,browse;
         bool editWindows;
+        int selectedWindow=-1;
         bool editDoors;
         int selectedDoor=-1;
         Vector2? doorStart;
@@ -46,6 +68,8 @@ namespace HomeSandbox
                 if(File.Exists(preview)) { image=new Texture2D(2,2); image.LoadImage(File.ReadAllBytes(preview)); ownedImages.Add(image); }
                 if(plan.windows==null) plan.windows=new List<Rect>();
                 if(plan.doors==null) plan.doors=new List<PlanDoorData>();
+                groundLevelHouse=plan.groundLevelHouse;
+                condoFloor=SavedFloor(plan.condoFloor);
                 draft=plan; width=plan.width;widthText=width.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture);
                 imageCrop=plan.sourceCrop.width>0?plan.sourceCrop:new Rect(0,0,1,1);
                 Install(plan,false);
@@ -85,7 +109,15 @@ namespace HomeSandbox
         }
         public void ReviewImage(string path) { LoadImageFile(path); open=true; }
         public Plan PreviewCurrent()
-        { draft=Detect(image,width,threshold,minWall);imageCrop=draft.sourceCrop;windowStart=null;doorStart=null;selectedDoor=-1;status=draft.walls.Count+" walls / "+draft.windows.Count+" windows / "+draft.doors.Count+" door suggestions. Check orange swing arcs before generating.";return draft; }
+        {
+            draft=Detect(image,width,threshold,minWall);imageCrop=draft.sourceCrop;
+            SetBuildingType(groundLevelHouse);
+            SelectFloor(condoFloor);
+            windowStart=null;doorStart=null;selectedDoor=-1;selectedWindow=-1;
+            int ready=0;foreach(var door in draft.doors)if(door.confirmed)ready++;
+            status=draft.walls.Count+" walls / "+draft.windows.Count+" windows / "+ready+" auto-ready doors / "+(draft.doors.Count-ready)+" doors to review. Generate includes green doors automatically.";
+            return draft;
+        }
         public void SetPlanWidth(float next)
         {
             float aspect=image?image.height*imageCrop.height/(image.width*imageCrop.width):(draft!=null?draft.depth/draft.width:1);
@@ -116,6 +148,9 @@ namespace HomeSandbox
             if(!wallMaterial) { wallMaterial=new Material(Shader.Find("Standard")); wallMaterial.color=new Color(.82f,.82f,.77f); floorMaterial=new Material(Shader.Find("Standard")); floorMaterial.color=new Color(.49f,.43f,.34f); }
             var root=new GameObject("Imported floor plan"); root.transform.SetParent(Flow.Interior.transform,false);
             var map=root.AddComponent<SandboxMap>(); map.Id=plan.key; map.Title="Imported Plan"; map.Description=plan.width.ToString("0.0")+" x "+plan.depth.ToString("0.0")+" m / image draft"; map.HalfSize=new Vector2(plan.width/2,plan.depth/2); map.Preview=image;
+            map.GroundLevelHouse=plan.groundLevelHouse;
+            map.CondoFloor=SavedFloor(plan.condoFloor);
+            map.Description=plan.width.ToString("0.0")+" x "+plan.depth.ToString("0.0")+" m / "+(map.GroundLevelHouse?"House - ground level":"Condo - floor "+map.CondoFloor);
             map.Furniture=new GameObject("Imported plan furniture").transform; map.Furniture.SetParent(root.transform,false);
             Make(root,"Floor",new Vector3(0,-.1f,0),new Vector3(plan.width,.2f,plan.depth),floorMaterial,false);
             foreach(var r in plan.walls) Make(root,"Detected wall",new Vector3(r.center.x,1.4f,r.center.y),new Vector3(r.width,2.8f,r.height),wallMaterial,true);
@@ -157,85 +192,148 @@ namespace HomeSandbox
             foreach(var file in Directory.GetFiles(folder)) { string ext=Path.GetExtension(file).ToLowerInvariant(); if(ext==".png" || ext==".jpg" || ext==".jpeg") result.Add(file); }
             files=result.ToArray();
         }
+        [System.NonSerialized] GUIStyle ink,heading,actionText;
+        static Color Paper=>new Color(.976f,.970f,.953f);
+        static Color Sage=>new Color(.34f,.43f,.35f);
+        static void Surface(Rect r,Color c){var old=GUI.color;GUI.color=c;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=old;}
+        bool Control(Rect r,string label,bool primary=false)
+        {
+            Surface(r,primary&&GUI.enabled?Sage:new Color(.88f,.90f,.86f));
+            GUI.Label(new Rect(r.x+6,r.y,r.width-10,r.height),label,primary&&GUI.enabled?actionText:ink);
+            return GUI.Button(r,GUIContent.none,GUIStyle.none);
+        }
+        bool Mode(Rect r,bool value,string label)=>Control(r,label,value)?!value:value;
+        Rect ImageArea
+        {
+            get
+            {
+                var area=new Rect(40,150,650,428);
+                if(!image)return area;
+                float aspect=draft!=null?draft.width/draft.depth:image.width*imageCrop.width/(image.height*imageCrop.height);
+                float w=Mathf.Min(area.width,area.height*aspect),h=w/aspect;
+                return new Rect(area.center.x-w/2,area.center.y-h/2,w,h);
+            }
+        }
         void OnGUI()
         {
             using var screen=DesktopGUI.Begin(this);
             if(!Flow.IsOpen) return;
             if(!open) return;
-            GUI.depth=-10;
-            var old=GUI.matrix; float scale=Mathf.Min(Screen.width/1100f,Screen.height/760f); GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
-            var backdrop=GUI.color; GUI.color=new Color(.09f,.13f,.14f); GUI.DrawTexture(new Rect(20,65,1060,675),Texture2D.whiteTexture); GUI.color=backdrop;
-            GUI.Box(new Rect(20,65,1060,675),"IMPORT FLOOR PLAN / orthogonal dark wall lines");
+            var oldDepth=GUI.depth;var oldEnabled=GUI.enabled;GUI.depth=-10;
+            var old=GUI.matrix;
+            try
+            {
+            if(ink==null)
+            {
+                ink=new GUIStyle(GUI.skin.label){fontSize=16,wordWrap=true,alignment=TextAnchor.MiddleLeft};ink.normal.textColor=new Color(.19f,.21f,.19f);
+                heading=new GUIStyle(ink){fontSize=26,fontStyle=FontStyle.Bold};
+                actionText=new GUIStyle(ink){fontStyle=FontStyle.Bold};actionText.normal.textColor=Color.white;
+            }
+            Surface(new Rect(0,0,Screen.width,Screen.height),Paper);
+            float scale=Mathf.Min(Screen.width/1100f,Screen.height/700f);
+            GUI.matrix=Matrix4x4.TRS(new Vector3((Screen.width-1100*scale)/2,(Screen.height-700*scale)/2-50*scale,0),Quaternion.identity,new Vector3(scale,scale,1));
+            GUI.Label(new Rect(40,55,650,40),"Import floor plan",heading);
+            if(draft!=null && !browse)GUI.Label(new Rect(716,59,335,31),draft.walls.Count+" walls   ·   "+draft.windows.Count+" windows   ·   "+draft.doors.Count+" doors",ink);
+            Surface(new Rect(40,140,1010,1),new Color(.72f,.75f,.70f));
+            if(browse){DrawFileBrowser();return;}
             filePath=GUI.TextField(new Rect(40,100,750,28),filePath);
-            if(GUI.Button(new Rect(800,100,110,28),"Load path")) Attempt(()=>LoadImageFile(filePath));
-            if(GUI.Button(new Rect(920,100,130,28),"Browse images")) Attempt(()=>{ReadFolder();browse=true;});
-            if(image) GUI.DrawTextureWithTexCoords(new Rect(40,150,650,440),image,imageCrop);
+            if(Control(new Rect(800,100,110,28),"Load path")) Attempt(()=>LoadImageFile(filePath));
+            if(Control(new Rect(920,100,130,28),"Browse images")) Attempt(()=>{ReadFolder();browse=true;});
+            if(image) GUI.DrawTextureWithTexCoords(ImageArea,image,imageCrop);
             if(draft!=null) foreach(var r in draft.walls)
             {
                 Color before=GUI.color; GUI.color=new Color(1,.15f,.05f,.6f);
-                GUI.DrawTexture(new Rect(40+(r.x+draft.width/2)/draft.width*650,150+(1-(r.y+r.height+draft.depth/2)/draft.depth)*440,r.width/draft.width*650,Mathf.Max(2,r.height/draft.depth*440)),Texture2D.whiteTexture); GUI.color=before;
+                GUI.DrawTexture(PreviewRect(r),Texture2D.whiteTexture); GUI.color=before;
             }
-            if(draft!=null && draft.windows!=null) foreach(var r in draft.windows)
+            if(draft!=null && draft.windows!=null) for(int i=0;i<draft.windows.Count;i++)
             {
-                var before=GUI.color; GUI.color=new Color(0,.85f,1,.85f); GUI.DrawTexture(PreviewRect(r),Texture2D.whiteTexture); GUI.color=before;
+                var rect=PreviewRect(draft.windows[i]);
+                if(i==selectedWindow && editWindows)
+                {
+                    Surface(rect,new Color(.04f,.38f,.42f));
+                    Surface(new Rect(rect.xMin-3,rect.yMin-3,6,6),Color.yellow);
+                    Surface(new Rect(rect.xMax-3,rect.yMax-3,6,6),Color.yellow);
+                }
+                else Surface(rect,new Color(0,.85f,1,.85f));
             }
             if(draft!=null && !browse) WindowEditor();
             if(draft!=null && !browse) DoorEditor();
-            GUI.Label(new Rect(720,150,320,25),"Cropped PLAN width (metres)");
+            GUI.Label(new Rect(720,150,320,25),"Cropped PLAN width (metres)",ink);
             widthText=GUI.TextField(new Rect(720,178,110,27),widthText);
-            if(GUI.Button(new Rect(838,178,62,27),"Apply")) Attempt(()=>{
+            if(Control(new Rect(838,178,62,27),"Apply")) Attempt(()=>{
                 if(!float.TryParse(widthText,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float typed)) throw new ArgumentException("Enter a width such as 12.50 metres.");
                 SetPlanWidth(typed);
             });
-            if(GUI.Button(new Rect(908,178,59,27),"-10%")) Attempt(()=>SetPlanWidth(width*.9f));
-            if(GUI.Button(new Rect(975,178,59,27),"+10%")) Attempt(()=>SetPlanWidth(width*1.1f));
+            if(Control(new Rect(908,178,59,27),"-10%")) Attempt(()=>SetPlanWidth(width*.9f));
+            if(Control(new Rect(975,178,59,27),"+10%")) Attempt(()=>SetPlanWidth(width*1.1f));
             float aspect=image?image.height*imageCrop.height/(image.width*imageCrop.width):1;
-            GUI.Label(new Rect(720,209,320,35),width.ToString("0.00")+" x "+(width*aspect).ToString("0.00")+" m | footprint "+(width*width*aspect).ToString("0.0")+" m2");
-            GUI.Label(new Rect(720,250,320,30),"Dark-pixel threshold: "+threshold.ToString("0.00"));
-            float value=GUI.HorizontalSlider(new Rect(720,285,310,25),threshold,.05f,.75f); if(value!=threshold) { threshold=value;draft=null; }
-            GUI.Label(new Rect(720,325,320,30),"Minimum wall length: "+minWall.ToString("0.00")+" m");
-            value=GUI.HorizontalSlider(new Rect(720,360,310,25),minWall,.3f,2); if(value!=minWall) { minWall=value;draft=null; }
-            if(GUI.Button(new Rect(720,405,310,40),"1. DETECT / PREVIEW WALLS")) Attempt(()=>PreviewCurrent());
-            GUI.enabled=draft!=null;
-            if(GUI.Button(new Rect(720,462,310,45),"2. GENERATE MAP")) Attempt(()=>{Generate(draft);open=false;});
-            GUI.enabled=true;
-            GUI.Label(new Rect(720,530,320,58),"ORANGE suggestion / GREEN accepted\nSet hinge, swing and door width, then Accept.\nExtra opening width is filled with wall.");
-            GUI.Label(new Rect(40,688,840,45),status);
-            if(GUI.Button(new Rect(900,680,150,35),"CLOSE")) open=false;
-            if(browse)
+            GUI.Label(new Rect(720,205,320,21),width.ToString("0.00")+" x "+(width*aspect).ToString("0.00")+" m | footprint "+(width*width*aspect).ToString("0.0")+" m2",ink);
+            if(Control(new Rect(720,226,76,23),groundLevelHouse?"Condo":"[Condo]"))SetBuildingType(false);
+            if(Control(new Rect(800,226,76,23),groundLevelHouse?"[House]":"House"))SetBuildingType(true);
+            if(groundLevelHouse)GUI.Label(new Rect(888,226,145,23),"Ground level",ink);
+            else
             {
-                GUI.Box(new Rect(35,140,1025,535),"Choose image"); folder=GUI.TextField(new Rect(55,175,800,28),folder);
-                if(GUI.Button(new Rect(870,175,80,28),"Go")) Attempt(ReadFolder);
-                if(GUI.Button(new Rect(960,175,80,28),"Up")) Attempt(()=>{folder=Directory.GetParent(folder)?.FullName??folder;ReadFolder();});
-                scroll=GUI.BeginScrollView(new Rect(55,220,980,390),scroll,new Rect(0,0,940,(directories.Length+files.Length)*32)); int row=0;
-                foreach(string dir in directories) { if(GUI.Button(new Rect(0,row++*32,920,30),"[Folder] "+Path.GetFileName(dir))) { string chosen=dir;Attempt(()=>{folder=chosen;ReadFolder();});break; } }
-                foreach(string file in files) { if(GUI.Button(new Rect(0,row++*32,920,30),Path.GetFileName(file))) { string chosen=file;Attempt(()=>{LoadImageFile(chosen);browse=false;});break; } }
-                GUI.EndScrollView(); if(GUI.Button(new Rect(880,625,150,30),"Back")) browse=false;
+                GUI.enabled=condoFloor>2;
+                if(Control(new Rect(882,226,36,23),"-"))SelectFloor(condoFloor-1);
+                GUI.enabled=true;
+                GUI.Label(new Rect(925,226,68,23),"Floor "+condoFloor,ink);
+                GUI.enabled=condoFloor<30;
+                if(Control(new Rect(996,226,36,23),"+"))SelectFloor(condoFloor+1);
+                GUI.enabled=true;
             }
-            GUI.matrix=old; GUI.depth=0;
+            GUI.Label(new Rect(720,250,320,30),"Dark-pixel threshold: "+threshold.ToString("0.00"),ink);
+            float value=GUI.HorizontalSlider(new Rect(720,285,310,25),threshold,.05f,.75f); if(value!=threshold) { threshold=value;draft=null; }
+            GUI.Label(new Rect(720,325,320,30),"Minimum wall length: "+minWall.ToString("0.00")+" m",ink);
+            value=GUI.HorizontalSlider(new Rect(720,360,310,25),minWall,.3f,2); if(value!=minWall) { minWall=value;draft=null; }
+            if(Control(new Rect(720,405,310,40),"1. AUTO-DETECT PLAN")) Attempt(()=>PreviewCurrent());
+            GUI.enabled=draft!=null;
+            if(Control(new Rect(720,462,310,45),"2. GENERATE MAP",true)) Attempt(()=>{Generate(draft);open=false;});
+            GUI.enabled=true;
+            GUI.Label(new Rect(720,530,320,58),"GREEN auto-ready / ORANGE review\nGenerate includes green doors automatically.\nSelect a door to adjust hinge / swing.",ink);
+            GUI.Label(new Rect(40,688,840,45),status,ink);
+            if(Control(new Rect(900,680,150,35),"CLOSE")) open=false;
+            }
+            finally{GUI.matrix=old;GUI.depth=oldDepth;GUI.enabled=oldEnabled;}
         }
+        void DrawFileBrowser()
+        {
+                GUI.Label(new Rect(55,142,400,28),"Choose an image",heading); folder=GUI.TextField(new Rect(55,175,800,28),folder);
+                if(Control(new Rect(870,175,80,28),"Go")) Attempt(ReadFolder);
+                if(Control(new Rect(960,175,80,28),"Up")) Attempt(()=>{folder=Directory.GetParent(folder)?.FullName??folder;ReadFolder();});
+                scroll=GUI.BeginScrollView(new Rect(55,220,980,390),scroll,new Rect(0,0,940,(directories.Length+files.Length)*32)); int row=0;
+                foreach(string dir in directories) { if(Control(new Rect(0,row++*32,920,30),"[Folder] "+Path.GetFileName(dir))) { string chosen=dir;Attempt(()=>{folder=chosen;ReadFolder();});break; } }
+                foreach(string file in files) { if(Control(new Rect(0,row++*32,920,30),Path.GetFileName(file))) { string chosen=file;Attempt(()=>{LoadImageFile(chosen);browse=false;});break; } }
+                GUI.EndScrollView();
+                GUI.Label(new Rect(55,618,790,46),status,ink);
+                if(Control(new Rect(880,625,150,30),"Back")) browse=false;
+            }
         void Attempt(Action action) { try { action(); } catch(Exception e) { status=e.Message; } }
-        Rect PreviewRect(Rect r) => new Rect(40+(r.x+draft.width/2)/draft.width*650,150+(1-(r.y+r.height+draft.depth/2)/draft.depth)*440,Mathf.Max(3,r.width/draft.width*650),Mathf.Max(3,r.height/draft.depth*440));
+        Rect PreviewRect(Rect r){var a=ToPreview(new Vector2(r.xMin,r.yMax));var b=ToPreview(new Vector2(r.xMax,r.yMin));return Rect.MinMaxRect(a.x,a.y,b.x,b.y);}
         void WindowEditor()
         {
-            bool next=GUI.Toggle(new Rect(40,590,220,24),editWindows,"EDIT WINDOWS (2 clicks)");
+            bool next=Mode(new Rect(40,590,165,24),editWindows,"Edit windows");
             if(next!=editWindows) { editWindows=next;windowStart=null;if(next) { editDoors=false;doorStart=null; } }
-            if(GUI.Button(new Rect(270,590,160,24),"Clear windows")) { draft.windows.Clear();windowStart=null;FloorPlanDetector.UpdateKey(draft); }
-            if(GUI.Button(new Rect(440,590,245,24),"Cancel pending point")) windowStart=null;
+            GUI.enabled=editWindows && selectedWindow>=0 && selectedWindow<draft.windows.Count;
+            if(Control(new Rect(211,590,160,24),"Remove selected"))RemoveSelectedWindow();
+            GUI.enabled=true;
+            if(Control(new Rect(377,590,125,24),"Clear windows")) { draft.windows.Clear();selectedWindow=-1;windowStart=null;FloorPlanDetector.UpdateKey(draft); }
+            if(Control(new Rect(508,590,177,24),"Cancel point")) windowStart=null;
             if(windowStart.HasValue)
             {
                 Vector2 p=windowStart.Value; var before=GUI.color; GUI.color=Color.cyan;
                 GUI.DrawTexture(new Rect(p.x-4,p.y-4,8,8),Texture2D.whiteTexture);GUI.color=before;
             }
             var e=Event.current;
-            if(!editWindows || e.type!=EventType.MouseDown || !new Rect(40,150,650,440).Contains(e.mousePosition)) return;
-            if(e.button==1)
+            if(e.type!=EventType.MouseDown || !ImageArea.Contains(e.mousePosition)) return;
+            if(!doorStart.HasValue && !windowStart.HasValue && (e.button==0 || e.button==1) && SelectWindowAt(e.mousePosition))
             {
-                for(int i=draft.windows.Count-1;i>=0;i--) { var hit=PreviewRect(draft.windows[i]);hit.xMin-=5;hit.xMax+=5;hit.yMin-=5;hit.yMax+=5;if(hit.Contains(e.mousePosition)) { draft.windows.RemoveAt(i);FloorPlanDetector.UpdateKey(draft);break; } }
-                windowStart=null;e.Use();return;
+                if(e.button==1)RemoveSelectedWindow();
+                e.Use();return;
             }
+            if(!editWindows)return;
+            if(e.button==1){windowStart=null;e.Use();return;}
             if(e.button!=0) return;
-            if(!windowStart.HasValue) { windowStart=e.mousePosition; status="Click the other end of the window. Right-click cyan to remove. Detect resets edits."; }
+            if(!windowStart.HasValue) { selectedWindow=-1;windowStart=e.mousePosition; status="Click the other end of the window. Detect resets edits."; }
             else
             {
                 Vector2 a=ToPlan(windowStart.Value),b=ToPlan(e.mousePosition);windowStart=null;
@@ -247,10 +345,33 @@ namespace HomeSandbox
                     bool overlap=false;foreach(var wall in draft.walls) if(wall.Overlaps(r)) { overlap=true;break; }
                     if(draft.doors!=null) foreach(var door in draft.doors) if(door.confirmed && door.opening.Overlaps(r)) overlap=true;
                     if(overlap) status="Window overlaps a red wall. Select endpoints inside the empty opening.";
-                    else { draft.windows.Add(r);FloorPlanDetector.UpdateKey(draft);status="Window added. Cyan windows generate frames, glass and sill walls."; }
+                    else { draft.windows.Add(r);selectedWindow=draft.windows.Count-1;FloorPlanDetector.UpdateKey(draft);status="Window added and selected."; }
                 }
             }
             e.Use();
+        }
+        bool SelectWindowAt(Vector2 pointer)
+        {
+            int closest=-1;float distance=64f;
+            for(int i=0;i<draft.windows.Count;i++)
+            {
+                var rect=PreviewRect(draft.windows[i]);
+                var nearest=new Vector2(Mathf.Clamp(pointer.x,rect.xMin,rect.xMax),Mathf.Clamp(pointer.y,rect.yMin,rect.yMax));
+                float squared=(pointer-nearest).sqrMagnitude;
+                if(squared<distance){distance=squared;closest=i;}
+            }
+            if(closest<0)return false;
+            selectedWindow=closest;editWindows=true;editDoors=false;selectedDoor=-1;
+            status="Window selected. Choose Remove selected to delete this opening.";
+            return true;
+        }
+        void RemoveSelectedWindow()
+        {
+            if(selectedWindow<0 || selectedWindow>=draft.windows.Count)return;
+            draft.windows.RemoveAt(selectedWindow);
+            selectedWindow=-1;windowStart=null;
+            FloorPlanDetector.UpdateKey(draft);
+            status="Selected window removed. Generate to apply; Detect resets edits.";
         }
         void DoorEditor()
         {
@@ -264,25 +385,25 @@ namespace HomeSandbox
                 for(int s=0;s<20;s++) DrawLine(ToPreview(d.BuiltArc(s*Mathf.PI/40)),ToPreview(d.BuiltArc((s+1)*Mathf.PI/40)));
                 GUI.color=before;
             }
-            bool next=GUI.Toggle(new Rect(40,620,220,24),editDoors,"EDIT DOORS (2 clicks)");
+            bool next=Mode(new Rect(40,620,220,24),editDoors,"EDIT DOORS (2 clicks)");
             if(next!=editDoors) { editDoors=next;doorStart=null;if(next) { editWindows=false;windowStart=null; } }
             GUI.enabled=selectedDoor>=0 && selectedDoor<draft.doors.Count;
             if(GUI.enabled)
             {
                 var d=draft.doors[selectedDoor];
-                GUI.Label(new Rect(720,590,310,28),"Door frame width: "+d.PassageWidth.ToString("0.00")+" m");
-                float size=GUI.HorizontalSlider(new Rect(720,622,310,20),d.PassageWidth,Mathf.Min(.7f,d.Length),Mathf.Min(1.6f,d.Length));
+                GUI.Label(new Rect(720,590,310,28),"Door frame width: "+d.PassageWidth.ToString("0.00")+" m",ink);
+                float size=GUI.HorizontalSlider(new Rect(720,622,310,20),d.PassageWidth,Mathf.Min(.7f,d.Length),Mathf.Min(PlanDoorData.MaxSingleFrameWidth,d.Length));
                 if(Mathf.Abs(size-d.PassageWidth)>.001f) { d.passageWidth=size;FloorPlanDetector.UpdateKey(draft); }
             }
-            if(GUI.Button(new Rect(270,620,135,26),"Swap hinge")) { var d=draft.doors[selectedDoor];d.hingeAtEnd=!d.hingeAtEnd;FloorPlanDetector.UpdateKey(draft); }
-            if(GUI.Button(new Rect(415,620,135,26),"Reverse swing")) { var d=draft.doors[selectedDoor];d.positiveSide=!d.positiveSide;FloorPlanDetector.UpdateKey(draft); }
-            if(GUI.Button(new Rect(560,620,125,26),"Remove door")) { draft.doors.RemoveAt(selectedDoor);selectedDoor=-1;FloorPlanDetector.UpdateKey(draft); }
-            if(GUI.Button(new Rect(720,646,310,28),"Accept selected door")) { if(selectedDoor>=0 && selectedDoor<draft.doors.Count) { draft.doors[selectedDoor].confirmed=true;FloorPlanDetector.UpdateKey(draft);status="Door accepted (green). It will be included when you Generate."; } }
+            if(Control(new Rect(270,620,135,26),"Swap hinge")) { var d=draft.doors[selectedDoor];d.hingeAtEnd=!d.hingeAtEnd;FloorPlanDetector.UpdateKey(draft); }
+            if(Control(new Rect(415,620,135,26),"Reverse swing")) { var d=draft.doors[selectedDoor];d.positiveSide=!d.positiveSide;FloorPlanDetector.UpdateKey(draft); }
+            if(Control(new Rect(560,620,125,26),"Remove door")) { draft.doors.RemoveAt(selectedDoor);selectedDoor=-1;FloorPlanDetector.UpdateKey(draft); }
+            if(Control(new Rect(720,646,310,28),"Accept selected door")) { if(selectedDoor>=0 && selectedDoor<draft.doors.Count) { draft.doors[selectedDoor].confirmed=true;FloorPlanDetector.UpdateKey(draft);status="Door accepted (green). It will be included when you Generate."; } }
             GUI.enabled=true;
-            GUI.Label(new Rect(40,651,650,35),"Select orange or click 2 gap endpoints. Right-click cancels. Detect resets edits.");
+            GUI.Label(new Rect(40,651,650,35),"Select orange or click 2 gap endpoints. Right-click cancels. Detect resets edits.",ink);
             if(doorStart.HasValue) { var p=doorStart.Value;GUI.Box(new Rect(p.x-4,p.y-4,8,8),""); }
             var e=Event.current;
-            if(!editDoors || e.type!=EventType.MouseDown || !new Rect(40,150,650,440).Contains(e.mousePosition)) return;
+            if(!editDoors || e.type!=EventType.MouseDown || !ImageArea.Contains(e.mousePosition)) return;
             if(e.button==1) { doorStart=null;e.Use();return; }
             if(e.button!=0) return;
             if(!doorStart.HasValue)
@@ -304,10 +425,10 @@ namespace HomeSandbox
             }
             e.Use();
         }
-        Vector2 ToPreview(Vector2 p) => new Vector2(40+(p.x/draft.width+.5f)*650,150+(.5f-p.y/draft.depth)*440);
+        Vector2 ToPreview(Vector2 p){var area=ImageArea;return new Vector2(area.x+(.5f+p.x/draft.width)*area.width,area.y+(.5f-p.y/draft.depth)*area.height);}
         static void DrawLine(Vector2 a,Vector2 b)
-        { var matrix=GUI.matrix;DesktopGUI.RotateAroundPivot(Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg,a);GUI.DrawTexture(new Rect(a.x,a.y,(b-a).magnitude,2),Texture2D.whiteTexture);GUI.matrix=matrix; }
-        Vector2 ToPlan(Vector2 p) => new Vector2(((p.x-40)/650-.5f)*draft.width,(.5f-(p.y-150)/440)*draft.depth);
+        { var matrix=GUI.matrix;var delta=b-a;GUI.matrix=matrix*Matrix4x4.TRS(a,Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg),Vector3.one);GUI.DrawTexture(new Rect(0,-1,delta.magnitude,2),Texture2D.whiteTexture);GUI.matrix=matrix; }
+        Vector2 ToPlan(Vector2 p){var area=ImageArea;return new Vector2(((p.x-area.x)/area.width-.5f)*draft.width,(.5f-(p.y-area.y)/area.height)*draft.depth);}
         void OnDestroy() { if(wallMaterial) Destroy(wallMaterial); if(floorMaterial) Destroy(floorMaterial);if(frameMaterial) Destroy(frameMaterial);if(glassMaterial) Destroy(glassMaterial); foreach(var texture in ownedImages) if(texture) Destroy(texture); }
     }
 }

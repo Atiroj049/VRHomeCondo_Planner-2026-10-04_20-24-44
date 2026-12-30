@@ -24,8 +24,14 @@ namespace HomeSandbox
             door.pivot=new GameObject("Hinge").transform;door.pivot.SetParent(go.transform,false);door.pivot.localPosition=new Vector3(.055f,0,0);
             var leaf=Part(door.pivot.gameObject,"Door leaf",new Vector3((length-.11f)/2,1.07f,0),new Vector3(length-.11f,2.1f,.045f),wood);
             door.leaf=leaf.GetComponent<BoxCollider>();
-            var handle=FurnitureCatalog.Part(door.pivot.gameObject,"Handle",new Vector3(length-.19f,1.02f,-.06f),new Vector3(.1f,.025f,.09f),frame);
-            handle.GetComponent<Collider>().enabled=false;
+            for(int side=-1;side<=1;side+=2)
+            {
+                float spindleX=length-.19f;
+                var mount=FurnitureCatalog.Part(door.pivot.gameObject,"Handle mount",new Vector3(spindleX,1.02f,side*.043f),new Vector3(.035f,.045f,.043f),frame);
+                var lever=FurnitureCatalog.Part(door.pivot.gameObject,"Handle lever",new Vector3(spindleX-.045f,1.02f,side*.074f),new Vector3(.125f,.024f,.022f),frame);
+                mount.GetComponent<Collider>().enabled=false;
+                lever.GetComponent<Collider>().enabled=false;
+            }
         }
         static GameObject Part(GameObject parent,string name,Vector3 p,Vector3 size,Material material)
         { var go=FurnitureCatalog.Part(parent,name,p,size,material);go.GetComponent<Collider>().enabled=true;go.AddComponent<RoomObstacle>();return go; }

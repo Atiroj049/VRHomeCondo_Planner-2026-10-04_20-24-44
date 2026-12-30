@@ -139,25 +139,11 @@ namespace HomeSandbox.Editor
         {
             var root=flow.Welcome;
             while(root.transform.childCount>0) Object.DestroyImmediate(root.transform.GetChild(0).gameObject);
-            FurnitureCatalog.Part(root,"Map selector panel",Vector3.zero,new Vector3(4.5f,2.65f,.06f),dark);
-            SandboxSetup.Label(root,"CHOOSE YOUR SPACE",new Vector3(-2,.99f,-.06f),.11f,Color.white);
-            for(int i=0;i<4;i++) SandboxSetup.Button(root,(i+1)+"  "+flow.Maps[i].Title,new Vector3(-1.04f+(i%2)*2.08f,.52f-(i/2)*.4f,-.07f),new Vector2(1.97f,.33f),11,i,stone);
-            flow.MapLabel=SandboxSetup.Label(root,"",new Vector3(-2,-.29f,-.07f),.053f,new Color(.8f,.72f,.55f));
-            SandboxSetup.Button(root,"ENTER SELECTED MAP  >",new Vector3(0,-.94f,-.07f),new Vector2(3.95f,.4f),10,0,stone);
+            flow.MapLabel=null; // StartScreen draws the shared desktop/VR map cards.
         }
         static void CapturePreview(SandboxMap map,GameObject collection,Transform catalog)
         {
-            collection.SetActive(true); catalog.gameObject.SetActive(false);
-            foreach(var other in collection.GetComponentsInChildren<SandboxMap>(true)) other.gameObject.SetActive(other==map);
-            var go=new GameObject("Preview camera"); var camera=go.AddComponent<Camera>();
-            go.transform.SetPositionAndRotation(new Vector3(0,20,0),Quaternion.Euler(90,0,0)); camera.orthographic=true; camera.orthographicSize=map.HalfSize.y+.6f;
-            camera.clearFlags=CameraClearFlags.SolidColor; camera.backgroundColor=new Color(.13f,.18f,.18f);
-            var rt=new RenderTexture(600,440,24); var active=RenderTexture.active; camera.targetTexture=rt; camera.Render(); RenderTexture.active=rt;
-            var image=new Texture2D(600,440,TextureFormat.RGB24,false); image.ReadPixels(new Rect(0,0,600,440),0,0); image.Apply();
-            const string folder="Assets/HomeSandbox/Previews"; Directory.CreateDirectory(folder); string path=folder+"/"+map.Id+".png"; File.WriteAllBytes(path,image.EncodeToPNG());
-            camera.targetTexture=null; RenderTexture.active=active; Object.DestroyImmediate(go); Object.DestroyImmediate(rt); Object.DestroyImmediate(image);
-            AssetDatabase.ImportAsset(path); map.Preview=AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            map.gameObject.SetActive(false); catalog.gameObject.SetActive(true);
+            PlanIllustration.Bake(map);
         }
     }
 }

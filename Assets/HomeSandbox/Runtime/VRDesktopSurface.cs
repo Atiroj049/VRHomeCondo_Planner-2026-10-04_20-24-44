@@ -25,6 +25,7 @@ namespace HomeSandbox
             public TextMesh Text;
             public Material Material;
             public bool IsText;
+            public Rect Bounds;
         }
         readonly Dictionary<int,Batch> batches=new Dictionary<int,Batch>();
         Transform surface;
@@ -45,7 +46,7 @@ namespace HomeSandbox
                 if(flow.IsOpen)
                 {
                     if(flow.GetComponent<FloorPlanImport>()?.IsOpen==true)
-                    {float scale=Mathf.Min(Screen.width/1100f,Screen.height/760f);return new Rect(20*scale,65*scale,1060*scale,675*scale);}
+                    {return new Rect(0,0,Screen.width,Screen.height);}
                     return new Rect(0,0,1280,720);
                 }
                 if(Player.IsRoomMenuOpen)return new Rect(280,60,720,630);
@@ -137,6 +138,7 @@ namespace HomeSandbox
         public void Draw(Batch batch,Rect rect,Color color,Texture texture,Rect uv,float angle,int depth)
         {
             var n=Next(batch,false);float z=-.0002f*batch.Cursor+depth*.003f;
+            n.Bounds=rect;
             n.Renderer.sortingOrder=-depth*200+batch.Cursor;
             var center=PresentationRect.center;
             n.Root.transform.localPosition=new Vector3((rect.center.x-center.x)*PixelScale,(center.y-rect.center.y)*PixelScale,z);
@@ -149,6 +151,7 @@ namespace HomeSandbox
         {
             if(wrap)text=Wrap(text,Mathf.Max(1,(int)(rect.width/(pixels*.52f))));
             var n=Next(batch,true);n.Text.text=text;n.Text.color=color;n.Text.anchor=anchor;
+            n.Bounds=rect;
             n.Text.fontStyle=fontStyle;
             n.Renderer.sortingOrder=-depth*200+batch.Cursor;
             n.Text.characterSize=pixels*PixelScale*10f/64f;
@@ -174,8 +177,20 @@ namespace HomeSandbox
             if(!HasOpenPanel || !surface.gameObject.activeInHierarchy)return false;
             var plane=new Plane(surface.forward,surface.position);
             if(!plane.Raycast(ray,out float distance)||distance>15)return false;
-            end=ray.GetPoint(distance);var local=surface.InverseTransformPoint(end);
             var center=PresentationRect.center;
+            // UI elements sit in front of the screen plane to establish draw order.
+            // End the beam on the nearest visible element, including panel backgrounds.
+            foreach(var batch in batches.Values)
+                if(batch.Frame>=Time.frameCount-1)foreach(var node in batch.Nodes)
+                {
+                    if(!node.Root||!node.Root.activeInHierarchy)continue;
+                    var face=new Plane(surface.forward,node.Root.transform.position);
+                    if(!face.Raycast(ray,out float candidate)||candidate>distance)continue;
+                    var point=surface.InverseTransformPoint(ray.GetPoint(candidate));
+                    var pixel=new Vector2(point.x/PixelScale+center.x,center.y-point.y/PixelScale);
+                    if(node.Bounds.Contains(pixel))distance=candidate;
+                }
+            end=ray.GetPoint(distance);var local=surface.InverseTransformPoint(end);
             pointer=new Vector2(local.x/PixelScale+center.x,center.y-local.y/PixelScale);
             if(!PresentationRect.Contains(pointer))return false;
             bool hit=false;
@@ -183,8 +198,8 @@ namespace HomeSandbox
                 if(batch.Frame>=Time.frameCount-1)foreach(var rect in batch.Controls)if(rect.Contains(pointer)){hit=true;break;}
             var f=Player.Room.StartScreen;
             bool modal=f.IsOpen||Player.IsRoomMenuOpen||(Player.Room.AssetMenu&&Player.Room.AssetMenu.IsOpen);
-            if(!hit&&!modal)return false;
-            pointerValid=true;pressed|=click;rightClick|=secondary;held=down;scrollDelta=scroll*20;
+            bool interactive=hit||modal;
+            pointerValid=true;pressed=interactive&&click;rightClick=interactive&&secondary;held=interactive&&down;scrollDelta=interactive?scroll*20:0;
             return true;
         }
         public Vector2 Pointer => pointer;

@@ -12,7 +12,9 @@ namespace HomeSandbox
         public float passageWidth;
         public bool Horizontal => opening.width>=opening.height;
         public float Length => Horizontal?opening.width:opening.height;
-        public float PassageWidth => Mathf.Min(Length,passageWidth>0?passageWidth:1.1f);
+        // The generated jambs and clearances take 0.11 m of the frame span.
+        public const float MaxSingleFrameWidth=1.01f;
+        public float PassageWidth => Mathf.Min(Length,Mathf.Min(MaxSingleFrameWidth,passageWidth>0?passageWidth:MaxSingleFrameWidth));
         public Rect Passage
         {
             get { var r=opening;if(Horizontal) { if(hingeAtEnd) r.x=r.xMax-PassageWidth;r.width=PassageWidth; }else { if(hingeAtEnd) r.y=r.yMax-PassageWidth;r.height=PassageWidth; }return r; }
@@ -32,57 +34,126 @@ namespace HomeSandbox
         public static List<PlanDoorData> Suggest(FloorPlanImport.Plan plan,Func<float,float,float> grey)
         {
             var result=new List<PlanDoorData>();
-            for(int axis=0;axis<2;axis++) foreach(var wall in plan.walls)
+            // The visible frame can be shorter than the coarse wall gap (short jambs
+            // may be removed by the wall-length filter). Test the measured frame.
+            if(plan.windows!=null)foreach(var frame in plan.windows)
             {
-                if(axis==0?wall.width<wall.height*2:wall.height<wall.width*2) continue;
-                float line=axis==0?wall.center.y:wall.center.x;
-                var spans=new List<Vector2>();
-                foreach(var r in plan.walls)
+                var door=DoorAcrossFrame(frame,grey);
+                if(door!=null && result.Count<60 && !result.Exists(other=>other.opening.Overlaps(frame)))result.Add(door);
+            }
+            foreach(var gap in FloorPlanOpeningGaps.Find(plan,true))
+            {
+                var opening=gap.Opening;float length=gap.Horizontal?opening.width:opening.height;
+                if(length>=.45f && length<=1.8f)
                 {
-                    float lo=axis==0?r.yMin:r.xMin,hi=axis==0?r.yMax:r.xMax;
-                    if(lo<=line && hi>=line) spans.Add(axis==0?new Vector2(r.xMin,r.xMax):new Vector2(r.yMin,r.yMax));
-                }
-                spans.Sort((a,b)=>a.x.CompareTo(b.x));if(spans.Count<2) continue;
-                float end=spans[0].y;
-                for(int i=1;i<spans.Count;i++)
-                {
-                    float start=spans[i].x,gap=start-end;
-                    if(gap>=.55f && gap<=1.6f)
-                    {
-                        var opening=axis==0?new Rect(end,line-.04f,gap,.08f):new Rect(line-.04f,end,.08f,gap);
                         bool overlaps=false;
                         if(plan.windows!=null) foreach(var r in plan.windows) if(r.Overlaps(opening)) overlaps=true;
                         foreach(var d in result) if((d.opening.center-opening.center).sqrMagnitude<.09f) overlaps=true;
                         if(!overlaps)
                         {
-                            PlanDoorData best=null;int bestScore=0;
+                            PlanDoorData best=null;int bestScore=0,runnerUp=0,bestArc=0,bestLeaf=0;
                             for(int hinge=0;hinge<2;hinge++) for(int side=0;side<2;side++)
                             {
                                 var door=new PlanDoorData{opening=opening,hingeAtEnd=hinge==1,positiveSide=side==1};
                                 int arc=ArcScore(door,grey),leaf=LeafScore(door,grey);
-                                int score=arc>=8 && leaf>=22?arc+leaf:0;
-                                if(score>bestScore) { bestScore=score;best=door; }
+                                int score=arc>=7 && leaf>=14?arc+leaf:0;
+                                if(score>bestScore) { runnerUp=bestScore;bestScore=score;best=door;bestArc=arc;bestLeaf=leaf; }
+                                else runnerUp=Mathf.Max(runnerUp,score);
                             }
-                            if(best!=null && result.Count<60) result.Add(best);
+                            if(best!=null && result.Count<60)
+                            {
+                                best.confirmed=bestArc>=14 && bestLeaf>=20 && bestScore-runnerUp>=8;
+                                best.passageWidth=Mathf.Min(best.Length,PlanDoorData.MaxSingleFrameWidth);
+                                result.Add(best);
+                            }
                         }
+                }
+            }
+            // Some plans draw a glazed sidelight directly beside an entrance. Their
+            // threshold strokes span both, so look for a smaller swing at either jamb.
+            foreach(var gap in FloorPlanOpeningGaps.Find(plan))
+            {
+                float total=gap.Horizontal?gap.Opening.width:gap.Opening.height;
+                if(!gap.Exterior || total<.45f || plan.windows==null)continue;
+                bool alreadyFound=false;foreach(var existing in result)if(existing.confirmed && existing.opening.Overlaps(gap.Opening))alreadyFound=true;
+                if(alreadyFound)continue;
+                bool framed=false;foreach(var window in plan.windows)if(window.Overlaps(gap.Opening))framed=true;
+                if(!framed)continue;
+                PlanDoorData best=null;int bestScore=0;
+                // A threshold can span an entire doorway, just like two glazing rails.
+                // Test the actual jamb-to-jamb swing before fitting a shorter sidelight.
+                if(total<1.2f)continue;
+                for(int end=0;end<2;end++)for(int side=0;side<2;side++)
+                    for(float width=.5f;width<=Mathf.Min(4f,total-.25f);width+=Mathf.Max(.025f,total/120f))
+                    {
+                        var opening=gap.Opening;
+                        if(gap.Horizontal){opening.width=width;if(end==1)opening.x=gap.Opening.xMax-width;}
+                        else {opening.height=width;if(end==1)opening.y=gap.Opening.yMax-width;}
+                        var door=new PlanDoorData{opening=opening,hingeAtEnd=end==1,positiveSide=side==1};
+                        int arc=ArcScore(door,grey,true),leaf=LeafScore(door,grey);
+                        var latch=door.Arc(0);
+                        var across=gap.Horizontal?Vector2.up:Vector2.right;
+                        float jamb=0;
+                        for(int j=-2;j<=2;j++){var q=latch+across*(j*.15f*gap.Thickness);jamb+=1-grey(q.x,q.y);}
+                        int score=arc>=24 && leaf>=24?arc+leaf+Mathf.RoundToInt(3*jamb):0;
+                        if(score>bestScore){bestScore=score;best=door;}
                     }
-                    end=Mathf.Max(end,spans[i].y);
+                if(best!=null && result.Count<60)
+                {
+                    // A texture can imitate part of a swing. Splitting glass also needs
+                    // a visible jamb at the split, or a nearly complete drawn arc.
+                    var latch=best.Arc(0);
+                    var normal=gap.Horizontal?Vector2.up:Vector2.right;
+                    float darkness=0;
+                    for(int j=-2;j<=2;j++){var q=latch+normal*j*.15f*gap.Thickness;darkness+=1-grey(q.x,q.y);}
+                    // Use the same single-door limit as for an isolated doorway.
+                    if(best.Length>1.8f || (darkness<1.5f && ArcScore(best,grey,true)<46))continue;
+                    best.confirmed=true;best.passageWidth=Mathf.Min(PlanDoorData.MaxSingleFrameWidth,best.Length);result.Add(best);
                 }
             }
             return result;
         }
-        static int ArcScore(PlanDoorData door,Func<float,float,float> grey)
+        static PlanDoorData DoorAcrossFrame(Rect frame,Func<float,float,float> grey)
         {
-            int hits=0;
-            for(int i=0;i<48;i++)
+            float width=Mathf.Max(frame.width,frame.height);
+            if(width<.45f || width>1.8f)return null;
+            PlanDoorData best=null;
+            int bestScore=0,runnerUp=0;
+            for(int hinge=0;hinge<2;hinge++)for(int side=0;side<2;side++)
             {
-                Vector2 p=door.Arc(.15f+i*1.25f/47),radial=(p-door.Hinge).normalized;
-                float centre=1;
-                for(int j=-1;j<=1;j++) { var q=p+radial*j*door.Length*.014f;centre=Mathf.Min(centre,grey(q.x,q.y)); }
-                var a=p-radial*door.Length*.055f;var b=p+radial*door.Length*.055f;
-                if(centre<.8f && centre+.065f<(grey(a.x,a.y)+grey(b.x,b.y))*.5f) hits++;
+                var d=new PlanDoorData{opening=frame,hingeAtEnd=hinge==1,positiveSide=side==1};
+                int leaf=LeafScore(d,grey);
+                if(leaf<29)continue;
+                int arc=Mathf.Max(ArcScore(d,grey,true),ArcScore(d,grey));
+                if(arc<24)continue;
+                int score=arc+leaf;
+                if(score>bestScore){runnerUp=bestScore;bestScore=score;best=d;}
+                else runnerUp=Mathf.Max(runnerUp,score);
             }
-            return hits;
+            if(best==null || bestScore-runnerUp<8)return null;
+            best.confirmed=true;
+            best.passageWidth=Mathf.Min(width,PlanDoorData.MaxSingleFrameWidth);
+            return best;
+        }
+        static int ArcScore(PlanDoorData door,Func<float,float,float> grey,bool fittingWidth=false)
+        {
+            int bestHits=0;
+            // Drawing arcs can be inset from the opening ends by jambs and rasterization.
+            for(int radius=0;radius<(fittingWidth?1:5);radius++)
+            {
+                int hits=0;float scale=fittingWidth?1f:.90f+radius*.04f;
+                for(int i=0;i<48;i++)
+                {
+                    var radial=(door.Arc(.15f+i*1.25f/47)-door.Hinge).normalized;
+                    var p=door.Hinge+radial*door.Length*scale;
+                    float centre=1;Vector2 matched=p;
+                    for(int j=-2;j<=2;j++){var q=p+radial*j*door.Length*.012f;float c=grey(q.x,q.y);if(c<centre){centre=c;matched=q;}}
+                    var a=matched-radial*door.Length*.055f;var b=matched+radial*door.Length*.055f;
+                    if(centre<.94f && centre+.035f<(grey(a.x,a.y)+grey(b.x,b.y))*.5f)hits++;
+                }
+                bestHits=Mathf.Max(bestHits,hits);
+            }
+            return bestHits;
         }
         public static int LeafScore(PlanDoorData door,Func<float,float,float> grey)
         {
@@ -90,9 +161,9 @@ namespace HomeSandbox
             for(int i=0;i<32;i++)
             {
                 var p=door.Hinge+direction*door.Length*(.15f+i*.7f/31);float centre=1;
-                for(int j=-3;j<=3;j++) { var q=p+side*j*door.Length*.014f;centre=Mathf.Min(centre,grey(q.x,q.y)); }
+                for(int j=-4;j<=4;j++) { var q=p+side*j*door.Length*.014f;centre=Mathf.Min(centre,grey(q.x,q.y)); }
                 var a=p-side*door.Length*.08f;var b=p+side*door.Length*.08f;
-                if(centre<.8f && centre+.08f<(grey(a.x,a.y)+grey(b.x,b.y))*.5f) hits++;
+                if(centre<.94f && centre+.04f<(grey(a.x,a.y)+grey(b.x,b.y))*.5f) hits++;
             }
             return hits;
         }

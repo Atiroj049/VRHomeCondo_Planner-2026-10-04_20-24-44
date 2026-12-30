@@ -71,7 +71,7 @@ namespace HomeSandbox
                 {
                     foreach(var item in staged) { room.Items.Remove(item); item.gameObject.SetActive(false); Destroy(item.gameObject); }
                     foreach(var item in old) item.gameObject.SetActive(true);
-                    throw new InvalidDataException("Layout contains blocked placements");
+                    throw new InvalidDataException("Layout contains out-of-bounds placements");
                 }
                 foreach(var item in old) { room.Items.Remove(item); Destroy(item.gameObject); }
                 room.Message("Saved layout restored");

@@ -4,6 +4,8 @@ namespace HomeSandbox
     public sealed class SandboxMap : MonoBehaviour
     {
         public string Id, Title, Description;
+        public bool GroundLevelHouse;
+        public int CondoFloor=6;
         public Vector2 HalfSize;
         public Vector3 Spawn;
         public Transform Furniture;

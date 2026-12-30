@@ -85,17 +85,12 @@ namespace HomeSandbox
             transform.position=requestedFloorPosition-transform.rotation*offset;
             viewPosePending=false; xrPoseAligned=true;
         }
-        bool Occluded(Ray ray,float distance)
-        {
-            int count=Physics.RaycastNonAlloc(ray,hits,Mathf.Max(0,distance-.02f),~0,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<count;i++) if(hits[i].collider.GetComponentInParent<RoomObstacle>()) return true;
-            return false;
-        }
         void Start()
         {
             Application.targetFrameRate=72;
             desktopSurface=gameObject.AddComponent<VRDesktopSurface>();desktopSurface.Player=this;
             rightVisual=VRControllerVisual.Create(transform,false);leftVisual=VRControllerVisual.Create(transform,true);
+            VRPointerVisual.Configure(Pointer);VRPointerVisual.Configure(TeleportPointer);
         }
         void Update()
         {
@@ -158,7 +153,7 @@ namespace HomeSandbox
                 bool ui=desktopSurface.Point(ray,trigger&&!previousTrigger,trigger,b&&!previousB,turn.y,out var end);
                 if(ui)Draw(Pointer,ray.origin,end,Color.cyan);
                 else if(!VRModal && Time.frameCount>blockWorldInputThrough)Point(ray,trigger&&!previousTrigger,Pointer);
-                else Draw(Pointer,ray.origin,ray.GetPoint(4),Color.gray);
+                else DrawBlockedPointer(Pointer,ray,4);
             }
             else if(Room.Held)Room.Cancel();
             previousTrigger=trigger;previousB=b;
@@ -169,10 +164,12 @@ namespace HomeSandbox
                 TryGetControllerRay(XRNode.LeftHand,out ray);
                 var plane=new Plane(Vector3.up,Vector3.zero);
                 bool target=plane.Raycast(ray,out float distance)&&distance<12;
-                if(target&&Occluded(ray,distance))target=false;
-                var dest=target?ray.GetPoint(distance):ray.GetPoint(6);
+                float range=target?distance:6;
+                bool hit=TryPointerHit(ray,range,out var pointerHit);
+                if(target&&hit&&pointerHit.distance<distance-.02f)target=false;
+                var dest=hit?pointerHit.point:ray.GetPoint(range);
                 bool valid=target&&CanStand(dest);
-                Draw(TeleportPointer,ray.origin,dest,valid?Color.cyan:Color.gray);
+                Draw(TeleportPointer,ray.origin,dest,valid?Color.cyan:Color.gray,hit||target);
                 if(teleport&&!previousLeft&&valid)
                 {var offset=View.transform.position-transform.position;offset.y=0;transform.position=dest-offset;safeEyeFloor=dest;hasSafeEye=true;}
             }
@@ -311,31 +308,48 @@ namespace HomeSandbox
         }
         void Point(Ray ray,bool click,LineRenderer line)
         {
-            int count=Physics.RaycastNonAlloc(ray,hits,15,~0,QueryTriggerInteraction.Ignore);
-            float closest=15; Collider target=null;
-            for(int i=0;i<count;i++)
-            {
-                if(Room.Held && hits[i].collider.gameObject==Room.Held.gameObject) continue;
-                if(hits[i].distance<closest) { closest=hits[i].distance; target=hits[i].collider; }
-            }
+            bool hit=TryPointerHit(ray,15,out var pointerHit);
+            float closest=hit?pointerHit.distance:15; Collider target=hit?pointerHit.collider:null;
             var button=target?target.GetComponent<RoomButton>():null;
             bool valid=false;
             if(Room.Held && !button)
             {
                 var plane=new Plane(Vector3.up,Vector3.zero);
-                if(plane.Raycast(ray,out float distance) && distance<15 && !Occluded(ray,distance))
-                { Room.Move(ray.GetPoint(distance)); valid=Room.IsValid(Room.Held); closest=distance; }
+                if(plane.Raycast(ray,out float distance) && distance<15)
+                { Room.Move(ray.GetPoint(distance)); valid=Room.IsValid(Room.Held); closest=Mathf.Min(closest,distance); }
             }
-            if(line) Draw(line,ray.origin,ray.GetPoint(closest),Room.Held?(valid?Color.green:Color.red):Color.cyan);
+            if(line) Draw(line,ray.origin,ray.GetPoint(closest),Room.Held?(valid?Color.green:Color.red):Color.cyan,hit||valid);
             if(!click) return;
             if(button) { Room.Command(button); return; }
             var door=target?target.GetComponentInParent<PlanDoor>():null;
             if(door && !Room.Held) { if(Vector3.Distance(View.transform.position,target.ClosestPoint(View.transform.position))<=3) door.Toggle(); else Room.Message("Move closer to the door");return; }
-            if(Room.Held) { if(valid) Room.Place(); else Room.Message("Aim at a clear floor area inside the room"); return; }
+            if(Room.Held) { if(valid) Room.Place(); else Room.Message("Aim inside the room and keep the piece below the ceiling"); return; }
             if(target) Room.Pick(target.GetComponent<FurnitureItem>());
         }
-        static void Draw(LineRenderer line,Vector3 from,Vector3 to,Color color)
-        { line.SetPosition(0,from); line.SetPosition(1,to); line.startColor=color; line.endColor=color; }
+        bool TryPointerHit(Ray ray,float range,out RaycastHit nearest)
+        {
+            nearest=default;float closest=range;bool found=false;
+            int count=Physics.RaycastNonAlloc(ray,hits,range,~0,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+            {
+                var collider=hits[i].collider;
+                if(collider.transform.IsChildOf(transform))continue;
+                if(Room.Held&&collider.transform.IsChildOf(Room.Held.transform))continue;
+                if(hits[i].distance<=closest){nearest=hits[i];closest=nearest.distance;found=true;}
+            }
+            return found;
+        }
+        void DrawBlockedPointer(LineRenderer line,Ray ray,float range)
+        {
+            bool hit=TryPointerHit(ray,range,out var nearest);
+            Draw(line,ray.origin,hit?nearest.point:ray.GetPoint(range),Color.gray,hit);
+        }
+        static void Draw(LineRenderer line,Vector3 from,Vector3 to,Color color,bool showTarget=true)
+        {
+            line.SetPosition(0,from); line.SetPosition(1,to); line.startColor=color; line.endColor=color;
+            var visual=line.GetComponent<VRPointerVisual>();
+            if(visual)visual.SetTarget(to-(to-from).normalized*.012f,color,showTarget);
+        }
         void OnGUI()
         {
             using var screen=DesktopGUI.Begin(this);

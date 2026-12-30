@@ -41,6 +41,37 @@ namespace HomeSandbox
             bool[] source=new bool[w*h];
             for(int y=0;y<h;y++) for(int x=0;x<w;x++) { var c=image.GetPixelBilinear(crop.x+(x+.5f)/w*crop.width,crop.y+(y+.5f)/h*crop.height); source[y*w+x]=c.a>.5f && c.grayscale<cutoff; }
             var result=new FloorPlanImport.Plan{width=metres,depth=depth,sourceCrop=crop};
+            result.walls=ExtractWalls(source,w,h,metres,depth,minimum);
+            if(result.walls.Count==0 || result.walls.Count>300) throw new ArgumentException("Detection needs adjustment: "+result.walls.Count+" sections. Change threshold/minimum length.");
+            // A long minimum length may suppress short jambs while deliberately
+            // simplifying the wall mesh. Retain those supports for symbol matching.
+            var supports=result;
+            if(minimum>.35f)
+            {
+                var detail=ExtractWalls(source,w,h,metres,depth,.35f);
+                if(detail.Count<=300)supports=new FloorPlanImport.Plan{width=metres,depth=depth,walls=detail};
+            }
+            Func<float,float,float> grey=(x,y)=>image.GetPixelBilinear(crop.x+(x/metres+.5f)*crop.width,crop.y+(y/depth+.5f)*crop.height).grayscale;
+            supports.windows=FloorPlanWindows.Suggest(supports,grey);
+            supports.doors=FloorPlanDoors.Suggest(supports,grey);
+            FloorPlanWindows.TrimAcceptedDoors(supports);
+            result.windows=supports.windows;result.doors=supports.doors;
+            if(supports!=result)
+            {
+                result.windows.RemoveAll(opening=>BlockedOpening(result.walls,opening));
+                result.doors.RemoveAll(door=>BlockedOpening(result.walls,door.opening));
+            }
+            UpdateKey(result); return result;
+        }
+        static bool BlockedOpening(List<Rect> walls,Rect opening)
+        {
+            opening.xMin+=.002f;opening.xMax-=.002f;
+            opening.yMin+=.002f;opening.yMax-=.002f;
+            return walls.Exists(wall=>wall.Overlaps(opening));
+        }
+        static List<Rect> ExtractWalls(bool[] source,int w,int h,float metres,float depth,float minimum)
+        {
+            var walls=new List<Rect>();
             int length=Mathf.Max(8,Mathf.CeilToInt(minimum*w/metres));
             int stroke=Mathf.Max(3,Mathf.RoundToInt(w*.003f));
             for(int axis=0;axis<2;axis++)
@@ -62,18 +93,15 @@ namespace HomeSandbox
                     {
                         for(int r=row;r<row+thick;r++) for(int c=col;c<end;c++) mask[Index(axis,r,c,w)]=false;
                         var box=axis==0?new Rect(col*metres/w-metres/2,row*depth/h-depth/2,(end-col)*metres/w,thick*depth/h):new Rect(row*metres/w-metres/2,col*depth/h-depth/2,thick*metres/w,(end-col)*depth/h);
-                        result.walls.Add(box);
+                        walls.Add(box);
                     }
                     col=end-1;
                 }
             }
             // Remove duplicate contained blocks, without joining gaps that may be doors.
-            for(int i=result.walls.Count-1;i>=0;i--)
-                for(int j=0;j<result.walls.Count;j++) if(i!=j && Contains(result.walls[j],result.walls[i])) { result.walls.RemoveAt(i);break; }
-            if(result.walls.Count==0 || result.walls.Count>300) throw new ArgumentException("Detection needs adjustment: "+result.walls.Count+" sections. Change threshold/minimum length.");
-            result.windows=FloorPlanWindows.Suggest(result,(x,y)=>image.GetPixelBilinear(crop.x+(x/metres+.5f)*crop.width,crop.y+(y/depth+.5f)*crop.height).grayscale);
-            result.doors=FloorPlanDoors.Suggest(result,(x,y)=>image.GetPixelBilinear(crop.x+(x/metres+.5f)*crop.width,crop.y+(y/depth+.5f)*crop.height).grayscale);
-            UpdateKey(result); return result;
+            for(int i=walls.Count-1;i>=0;i--)
+                for(int j=0;j<walls.Count;j++) if(i!=j && Contains(walls[j],walls[i])) { walls.RemoveAt(i);break; }
+            return walls;
         }
         static int Index(int axis,int row,int col,int w) => axis==0?row*w+col:col*w+row;
         static bool Contains(Rect a,Rect b) => a.xMin<=b.xMin+.001f && a.yMin<=b.yMin+.001f && a.xMax>=b.xMax-.001f && a.yMax>=b.yMax-.001f;

@@ -1,0 +1,7 @@
+# Ceilings and interior lighting
+
+2026-10-04. Entering a map creates one runtime RoomCeiling child with a white ceiling slab, round surface-mounted light fixtures and warm point lights. Existing maps use 3 m ceiling height; imported floor-plan maps use their 2.8 m wall height. The ceiling covers the same rectangular footprint as the floor. Fixtures try nearby positions when their planned mount overlaps walls or furniture, and respect an imported map's coarse walk boundary.
+
+At most four point lights are created per map, without point-light shadows. Materials use the existing Built-in Standard shader; no packages or render pipeline settings changed. Architecture colliders use RoomObstacle, lights deactivate with the map, and generated materials are released on destruction. No ceiling objects enter the furniture save list. Player walk bounds were not expanded and outdoor access remains unavailable.
+
+Unity Play Mode checks passed in all five currently available maps: one ceiling per map, four lights, expected ceiling heights, unchanged furniture counts and HalfSize, and no duplicate architecture when revisiting. The rendered blank-room preview Docs/Preview/ceiling-lights-qa.png was visually inspected for ceiling coverage, visible fixtures and indoor illumination. Temporary QA camera and render resources removed; original map restored. Compilation and whitespace checks passed. Headset brightness/comfort and frame-rate impact are not measured; these lights intentionally do not cast shadows through interior partitions.
