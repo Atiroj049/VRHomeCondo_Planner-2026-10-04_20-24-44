@@ -1,0 +1,3 @@
+# README media stays as normal git files (small) so GitHub shows it without LFS
+*.png -filter -diff -merge binary
+*.mp4 -filter -diff -merge binary
